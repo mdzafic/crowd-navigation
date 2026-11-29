@@ -1,5 +1,6 @@
 // Baseline: mjeri cijeli Sim::step() po fazama (mreza, top-k, ORCA).
-// Opcije: --csv <fajl> (dodaje redove), --label <oznaka eksperimenta>
+// Opcije: --csv <fajl> (dodaje redove), --label <oznaka eksperimenta>,
+//         --n <N>, --threads <broj OpenMP niti>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +9,9 @@
 #include "map.hpp"
 #include "scenario.hpp"
 #include "sim.hpp"
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 using namespace crowd;
 
@@ -24,6 +28,7 @@ int main(int argc, char** argv)
     // Izdvoji opcije --csv i --label; ostalo su pozicioni argumenti.
     std::string csv_path, label = "none";
     std::size_t force_n = 0;
+    int threads = 0; // 0 = podrazumijevano (OMP_NUM_THREADS ili sva jezgra)
     std::vector<std::string> a;
     a.push_back(argv[0]);
     for (int i = 1; i < argc; ++i)
@@ -35,10 +40,21 @@ int main(int argc, char** argv)
             label = argv[++i];
         else if (s == "--n" && i + 1 < argc)
             force_n = std::strtoull(argv[++i], nullptr, 10);
+        else if (s == "--threads" && i + 1 < argc)
+            threads = std::atoi(argv[++i]);
         else
             a.push_back(s);
     }
     const int ac = static_cast<int>(a.size());
+
+#ifdef _OPENMP
+    if (threads > 0) omp_set_num_threads(threads);
+    threads = omp_get_max_threads();
+#else
+    if (threads > 1)
+        std::fprintf(stderr, "Upozorenje: build bez OpenMP-a, --threads se ignorise.\n");
+    threads = 1;
+#endif
 
     bool map_mode = false;
     Map map;
@@ -120,13 +136,13 @@ int main(int argc, char** argv)
         std::fseek(csv, 0, SEEK_END);
         if (std::ftell(csv) == 0)
             std::fprintf(csv, "label,scenario,k,warmup,steps,N,repeat,grid_ms,topk_ms,orca_ms,"
-                "total_ms,us_per_agent,avg_neighbors,frac_at_k,reached\n");
+                "total_ms,us_per_agent,avg_neighbors,frac_at_k,reached,threads\n");
     }
 
     std::printf("label=%s scenarij=%s, k=%zu, zagrijavanje %d koraka, mjereni koraci %d..%d, "
-        "%d ponavljanja (medijana)\n",
+        "%d ponavljanja (medijana), niti=%d\n",
         label.c_str(), scen_name.c_str(), Params{}.max_neighbors,
-        warmup_steps, warmup_steps + 1, warmup_steps + measure_steps, repeats);
+        warmup_steps, warmup_steps + 1, warmup_steps + measure_steps, repeats, threads);
     std::printf("%7s %10s %10s %10s %10s %10s %10s %8s %8s\n",
         "N", "mreza ms", "top-k ms", "ORCA ms", "ukupno ms", "min", "max", "us/agent", "avg_nb");
 
@@ -169,10 +185,10 @@ int main(int argc, char** argv)
             avgnb.push_back(nb);
 
             if (csv)
-                std::fprintf(csv, "%s,%s,%zu,%d,%d,%zu,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.4f,%zu\n",
+                std::fprintf(csv, "%s,%s,%zu,%d,%d,%zu,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.4f,%zu,%d\n",
                     label.c_str(), scen_name.c_str(), p.max_neighbors, warmup_steps,
                     measure_steps, n, r, gm, tm, om, gm + tm + om,
-                    (gm + tm + om) * 1000.0 / static_cast<double>(n), nb, fk, sim.reached());
+                    (gm + tm + om) * 1000.0 / static_cast<double>(n), nb, fk, sim.reached(), threads);
         }
         const double tot = median(total);
         std::printf("%7zu %10.3f %10.3f %10.3f %10.3f %10.3f %10.3f %8.3f %8.2f\n",

@@ -245,3 +245,51 @@ Ostale veličine (run 1): N = 1000 ukupno 2.46 → 1.46 ms, N = 5000 17.70 → 6
 **Zaključak:** hipoteza potvrđena. Kandidata 4x manje, umetanja 2x manje; top-k približno 1.7–1.9x brže, ukupno približno 1.5–1.7x (procjena, vidi šum). Top-k je sada blizu donje granice (13.8 umetanja za 10 susjeda), a ORCA čini ~1/3 vremena.
 
 **Sljedeće:** ponoviti mjerenje u čistim uslovima i VTune uarch; zatim paralelizacija (OpenMP) — `k_nearest` je `const` i bez dijeljenih bafera, pa je petlja po agentima nezavisna. Opciono: kvalitet simulacije za k = 10 naspram k = 15–20.
+
+---
+
+## EXP-007 | 2026-11-29 | OpenMP: naivni `parallel for` (faze 2 i 3), `schedule(static)`
+
+**Verzija koda:** grana `openmp`; baseline poređenja je ista verzija sa 1 niti (= serijski kod EXP-006 + jedan bafer zidova po niti). Izmjene: `src/sim.cpp`, `include/sim.hpp`, `src/main.cpp` (`--threads`, kolona `threads` u CSV), `scripts/run_bench.ps1` (`-Threads`, `-Map`), novi `tests/test_parallel.cpp`.
+
+**Hipoteza:** iteracije po agentima u fazi 2 (top-k) i fazi 3 (ORCA) su nezavisne (dvostruko baferovanje, svaki agent piše samo svoje `[i]`), pa jedna `#pragma omp for` po fazi daje ubrzanje blizu broja fizičkih jezgara (4), bez promjene rezultata.
+
+**Promjena:**
+- Jedna `#pragma omp parallel` regija oko obje petlje (niti se ne stvaraju dvaput po koraku), u njoj dvije `#pragma omp for schedule(static)`.
+- `t2` se uzima u `#pragma omp single nowait` nakon implicitne barijere prve petlje.
+- **Data race uklonjen:** zidna ORCA ograničenja su se pisala u jedan zajednički bafer (`wall_lines_`, član klase). Sada svaka nit ima lokalni `std::vector<Line> wall_lines`.
+- Faza 1 (mreža) ostaje serijska (<1% vremena sa 1 niti).
+- U CSV dodana kolona `threads`; postojeći redovi dobili su `threads = 1`.
+
+**Ispravnost:** `tests/test_parallel.cpp` (ctest `parallel_bit_identical`) hešira pozicije, brzine i liste susjeda nakon **svakog** koraka i poredi 1, 2, 4 i 8 niti: antipodalni disk N = 5000 / 200 koraka, `stubovi_mini` i `labirint_mini` N = 1500 / 150 koraka (sa zidovima). Svi hash-ovi identični → rezultat je bit-identičan serijskom.
+
+**Parametri:** `antipodal_disk`, k = 10, zagrijavanje 20, mjerenje 21..120, **15 ponavljanja**, medijan; Release `-O3 -march=native`; i5-8350U (4 jezgra / 8 niti). **Napajanje: Visoka performansa (High performance)**, punjač priključen → oznaka `EXP-007` u `results/bench.csv`.
+
+**Rezultati (ms/korak, medijan, N = 20000):**
+
+| Niti | mreža | top-k | ORCA | ukupno | S | E = S/p |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.154 | 10.133 | 4.854 | 15.135 | 1.00 | 1.00 |
+| 2 | 0.178 | 5.960 | 3.068 | 9.200 | 1.65 | 0.82 |
+| 3 | 0.222 | 5.060 | 2.815 | 8.098 | 1.87 | 0.62 |
+| 4 | 0.227 | 3.970 | 2.224 | 6.429 | 2.35 | 0.59 |
+| 6 | 0.225 | 3.623 | 2.436 | 6.279 | 2.41 | 0.40 |
+| 8 | 0.245 | 3.095 | 2.170 | 5.510 | 2.75 | 0.34 |
+
+Ubrzanje po fazama (N = 20000): top-k 2.55x (4 niti) / 3.27x (8 niti); ORCA 2.18x (4) / 2.24x (8).
+
+Manji N (ukupno, 1 → 4 → 8 niti): N = 1000: 0.838 → 0.538 → 0.582 ms; N = 5000: 4.095 → 2.272 → 1.662 ms; N = 10000: 7.809 → 4.456 → 2.866 ms. (N = 5000 i 10000 sa 4 niti imaju veliki raspon min–max, 1.80–3.94 i 3.33–5.54 ms, pa je taj medijan nepouzdan.)
+
+**Prethodno mjerenje na Uravnoteženo** (`EXP-007-balanced`, 9 ponavljanja), N = 20000 ukupno: 15.70 / 10.33 / 8.35 / 6.70 / 6.41 / 5.89 ms za 1/2/3/4/6/8 niti (S = 2.34 na 4 niti, 2.67 na 8). Na Visokoj performansi je ukupno 3–11% brže, a ubrzanje gotovo isto; najveća razlika je kod 2 niti (1.52x → 1.65x).
+
+**Zapažanja:**
+- **Hyperthreading (4 → 8 niti):** top-k dobija još ~1.28x, ORCA skoro ništa (~1.02x). Top-k čeka memoriju (latencija čitanja kandidata), pa druga nit na istom jezgru popuni čekanje. ORCA je računska (LP) i dvije niti dijele iste FP jedinice. To se slaže s podjelom memory bound / compute bound iz plana.
+- **ORCA skalira slabije od očekivanog** (1.58x već sa 2 niti, 2.18x sa 4). Moguć uzrok je neravnoteža posla sa `static`: agenti su u nizu poredani po krugu, a gustoća i broj aktivnih ograničenja nisu jednaki po komadima → provjeriti u EXP-008 (vrijeme po niti, `dynamic`/`guided`).
+- **Turbo:** sa 1 niti CPU radi na višem taktu nego sa svim jezgrima, pa su S i E podcijenjeni (posebno 1 → 2).
+- **Mreža (serijska)** raste 0.154 → 0.245 ms i sa 8 niti čini ~4.5% koraka (Amdahl). Kandidat za EXP-012.
+- **N = 1000:** 8 niti je sporije od 4 (overhead regije i barijera naspram ~0.5 ms posla).
+- `OMP_PROC_BIND`/`OMP_PLACES`: libgomp na Windowsu ne podržava afinitet ("Affinity not supported"), pa niti nisu vezane za jezgra.
+
+**Zaključak:** ispravna paralelna verzija; ukupno 2.35x na 4 niti i 2.75x na 8 niti pri N = 20000 (High performance, 15 ponavljanja). Daleko od idealnog 4x: slabije skaliranje ORCA-e, turbo, serijska mreža.
+
+**Sljedeće:** EXP-007 na mapi (`-Map`); EXP-008 (rasporedi i chunk, vrijeme po niti, disk i mapa).

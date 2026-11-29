@@ -3,6 +3,7 @@
 #include <cmath>
 #include <utility>
 #include <chrono>
+#include <vector>
 
 #ifdef CROWD_DIAG
 namespace crowd
@@ -42,7 +43,6 @@ namespace crowd
         orca_line_buffers_.resize(cur_.size() *
             static_cast<std::size_t>(lineBufferSize(
                 static_cast<int>(p_.max_neighbors + map_->segments.size()))));
-        wall_lines_.resize(map_->segments.size());
     }
 
     void Sim::step(StepTimes* times)
@@ -66,10 +66,28 @@ namespace crowd
         const auto t1 = clk::now();
 
 
+        // EXP-007: jedna paralelna regija za faze 2 i 3 (niti se ne stvaraju
+        // dvaput po koraku). Faza 1 (mreza) je za sada serijska (<1% vremena).
+        //
+        // Zasto nema data race-a:
+        //  - svaki agent i pise samo svoje: neighbor_*[i], orca_line_buffers_[i],
+        //    next_[i] i cur_.gx[i]/gy[i] (ORCA cita gx/gy samo za samog agenta);
+        //  - svi citaju cur_ (pozicije/brzine), koji se u koraku ne mijenja
+        //    (dvostruko baferovanje), i grid_/map_/nav_ koji su samo za citanje;
+        //  - zidna ogranicenja su ranije isla u jedan zajednicki bafer clan klase
+        //    -> sada svaka nit ima svoj lokalni bafer wall_lines.
+        // Zato je rezultat bit-identican serijskom za bilo koji broj niti
+        // (provjerava tests/test_parallel.cpp).
+        const float rad = p_.interaction_radius();
+        auto t2 = t1;
+
+#pragma omp parallel
+        {
+        std::vector<Line> wall_lines(map_ ? map_->segments.size() : 0);
+
         // Faza 2: k najblizih (EXP-006: obilazak celija od najblize, prag se
         // smanjuje na d2 k-tog susjeda, cijele celije se odsijecaju).
-        // Svaka iteracija je nezavisna -> spremno za OpenMP.
-        const float rad = p_.interaction_radius();
+#pragma omp for schedule(static)
         for (std::size_t i = 0; i < n; ++i)
         {
             neighbor_counts_[i] = grid_.k_nearest(
@@ -78,9 +96,12 @@ namespace crowd
                 neighbor_distances_.data() + i * p_.max_neighbors);
         }
 
-        const auto t2 = clk::now();
+        // Kraj "omp for" ima implicitnu barijeru -> sve niti su zavrsile fazu 2.
+#pragma omp single nowait
+        t2 = clk::now();
 
         // Faza 3: ORCA + pomak
+#pragma omp for schedule(static)
         for (std::size_t i = 0; i < n; ++i)
         {
             const std::size_t count = neighbor_counts_[i];
@@ -132,7 +153,7 @@ namespace crowd
 
                     if (lengthSq(position - closest) <= wallRangeSq)
                     {
-                        wall_lines_[static_cast<std::size_t>(wallCount++)] =
+                        wall_lines[static_cast<std::size_t>(wallCount++)] =
                             makeWallOrcaLine(
                                 position, velocity, p_.radius,
                                 segment.a, segment.b,
@@ -151,7 +172,7 @@ namespace crowd
                 const Vec2 velocity = computeNewVelocity(
                     static_cast<int>(i), cur_, ids,
                     static_cast<int>(count),
-                    wall_lines_.data(), wallCount,
+                    wall_lines.data(), wallCount,
                     line_buffer, p_);
 
                 vx = velocity.x;
@@ -212,6 +233,8 @@ namespace crowd
             next_.gx[i] = map_ ? goal_x_[i] : cur_.gx[i];
             next_.gy[i] = map_ ? goal_y_[i] : cur_.gy[i];
         }
+
+        } // kraj omp parallel (implicitna barijera)
 
         const auto t3 = clk::now();
 

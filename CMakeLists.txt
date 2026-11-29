@@ -65,6 +65,11 @@ add_executable(test_map tests/test_map.cpp)
 target_link_libraries(test_map PRIVATE crowd)
 add_test(NAME map_parsing COMMAND test_map)
 
+add_executable(test_parallel tests/test_parallel.cpp)
+target_link_libraries(test_parallel PRIVATE crowd)
+target_compile_definitions(test_parallel PRIVATE CROWD_MAPS_DIR="${CMAKE_SOURCE_DIR}/maps")
+add_test(NAME parallel_bit_identical COMMAND test_parallel)
+
 option(CROWD_VIZ "Gradi vizualizator (raylib)" ON)
 if(CROWD_VIZ)
   include(FetchContent)
