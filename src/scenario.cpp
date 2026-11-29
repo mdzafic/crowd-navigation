@@ -86,4 +86,91 @@ namespace crowd
         s.world = {-R, -R, m.widthWorld() + R, m.heightWorld() + R};
         return s;
     }
+
+    Scenario make_region_scenario(std::size_t n, const Params& p,
+                                  Region start, Region goal,
+                                  const Map* m, std::uint64_t seed)
+    {
+        auto norm = [](Region r) {
+            if (r.x0 > r.x1) std::swap(r.x0, r.x1);
+            if (r.y0 > r.y1) std::swap(r.y0, r.y1);
+            return r;
+        };
+        start = norm(start);
+        goal = norm(goal);
+
+        std::mt19937_64 rng(seed);
+        std::vector<float> sx, sy, tx, ty;   // startovi i ciljevi
+
+        if (m)
+        {
+            // slobodne celije ciji centar lezi u oblasti, nasumicnim redom
+            auto cells_in = [&](const Region& r) {
+                std::vector<int> v;
+                for (int cy = 0; cy < m->h; ++cy)
+                    for (int cx = 0; cx < m->w; ++cx)
+                    {
+                        const int i = cy * m->w + cx;
+                        const float px = (cx + 0.5f) * m->cell, py = (cy + 0.5f) * m->cell;
+                        if (!m->wall[i] && px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1)
+                            v.push_back(i);
+                    }
+                for (std::size_t i = v.size(); i > 1; --i)   // Fisher-Yates kao u make_map_scenario
+                    std::swap(v[i - 1], v[rng() % i]);
+                return v;
+            };
+            const std::vector<int> sc = cells_in(start);
+            std::vector<int> gc = cells_in(goal);
+            n = std::min({n, sc.size(), gc.size()});
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                // cilj ne smije biti ista celija kao start (kad se oblasti preklapaju)
+                if (gc[i] == sc[i] && gc.size() > 1)
+                    std::swap(gc[i], gc[(i + 1) % gc.size()]);
+                sx.push_back((sc[i] % m->w + 0.5f) * m->cell);
+                sy.push_back((sc[i] / m->w + 0.5f) * m->cell);
+                tx.push_back((gc[i] % m->w + 0.5f) * m->cell);
+                ty.push_back((gc[i] / m->w + 0.5f) * m->cell);
+            }
+        }
+        else
+        {
+            // rejection sampling: nova tacka mora biti >= d od svih vec postavljenih
+            const float d = 2.0f * p.radius * 1.05f;
+            auto scatter = [&](const Region& r, std::vector<float>& xs, std::vector<float>& ys) {
+                std::uniform_real_distribution<float> ux(r.x0, r.x1), uy(r.y0, r.y1);
+                const std::size_t max_tries = 50 * n + 1000;
+                for (std::size_t t = 0; t < max_tries && xs.size() < n; ++t)
+                {
+                    const float px = ux(rng), py = uy(rng);
+                    bool ok = true;
+                    for (std::size_t j = 0; j < xs.size() && ok; ++j)
+                    {
+                        const float dx = xs[j] - px, dy = ys[j] - py;
+                        ok = dx * dx + dy * dy >= d * d;
+                    }
+                    if (ok) { xs.push_back(px); ys.push_back(py); }
+                }
+            };
+            scatter(start, sx, sy);
+            scatter(goal, tx, ty);
+            n = std::min(sx.size(), tx.size());
+        }
+
+        Scenario s;
+        s.agents.resize(n);
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            s.agents.x[i] = sx[i];  s.agents.y[i] = sy[i];
+            s.agents.gx[i] = tx[i]; s.agents.gy[i] = ty[i];
+        }
+
+        const float R = p.interaction_radius();
+        if (m)
+            s.world = {-R, -R, m->widthWorld() + R, m->heightWorld() + R};
+        else
+            s.world = {std::min(start.x0, goal.x0) - R, std::min(start.y0, goal.y0) - R,
+                       std::max(start.x1, goal.x1) + R, std::max(start.y1, goal.y1) + R};
+        return s;
+    }
 }

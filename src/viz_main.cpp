@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstdio>
 #include <string>
@@ -60,7 +61,7 @@ int main(int argc, char** argv)
         : (argc > 1) ? std::strtoull(argv[1], nullptr, 10) : 500;
 
     // u map modu je Sim samo placeholder (1 agent), ne crta se i ne pokrece
-    const Scenario sc = map_sim ? make_map_scenario(map, n, p)
+    Scenario sc = map_sim ? make_map_scenario(map, n, p)
         : head_on ? make_head_on(p, 0.0f)
         : make_antipodal_disk(n, p);
     const Map* mp = map_sim ? &map : nullptr;
@@ -80,15 +81,34 @@ int main(int argc, char** argv)
         max_x = map.widthWorld(); max_y = map.heightWorld();
     }
 
-    // kamera koja uklapa cijeli svijet u trenutnu velicinu prozora
+    // E: bocna traka za nasumicni raspored (lijevo); mapa se crta desno od nje
+    bool show_panel = !map_mode;
+    constexpr int SB = 230;          // sirina bocne trake [px]
+    constexpr int HUD_TOP = 58, HUD_BOTTOM = 30;
+
+    // dio prozora u kojem se vidi mapa (bez bocne trake i HUD traka)
+    auto view_rect = [&]() -> Rectangle {
+        const float left = show_panel ? static_cast<float>(SB) : 0.f;
+        const float top = map_mode ? 36.f : static_cast<float>(HUD_TOP);
+        return {left, top,
+                std::max(1.f, GetScreenWidth() - left),
+                std::max(1.f, GetScreenHeight() - top - HUD_BOTTOM)};
+    };
+
+    // kamera koja uklapa cijeli svijet u vidljivi dio prozora
     auto fit_camera = [&]() {
-        const float sw = static_cast<float>(GetScreenWidth());
-        const float sh = static_cast<float>(GetScreenHeight());
+        const Rectangle v = view_rect();
         Camera2D c{};
-        c.offset = {sw / 2.f, sh / 2.f};
+        c.offset = {v.x + v.width / 2.f, v.y + v.height / 2.f};
         c.target = {(min_x + max_x) / 2.f, (min_y + max_y) / 2.f};
-        c.zoom = 0.92f * std::min(sw / (max_x - min_x), sh / (max_y - min_y));
+        c.zoom = 0.96f * std::min(v.width / (max_x - min_x), v.height / (max_y - min_y));
         return c;
+    };
+    // pri promjeni velicine prozora / panela: refit, ili samo pomjeri centar ako je korisnik zumirao
+    auto refit_or_recenter = [&](bool cam_user, Camera2D& c) {
+        if (!cam_user) { c = fit_camera(); return; }
+        const Rectangle v = view_rect();
+        c.offset = {v.x + v.width / 2.f, v.y + v.height / 2.f};   // target ostaje u centru pogleda
     };
     Camera2D cam = fit_camera();
     bool cam_user = false;   // korisnik je pomjerao/zumirao -> ne refitaj na resize
@@ -113,9 +133,164 @@ int main(int argc, char** argv)
     };
     record_trail();
 
+    // ---- E: panel za nasumicni raspored (start oblast, ciljna oblast, N) ----
+    // Polja: 0 = N, 1..4 = start x0 x1 y0 y1, 5..8 = cilj x0 x1 y0 y1.
+    constexpr int NBOX = 9;
+    std::string box_txt[NBOX];
+    bool box_bad[NBOX] = {};
+    int focus = -1;                 // polje u koje se kuca (-1 = nijedno)
+    std::uint64_t gen_seed = 42;
+    std::string panel_msg;
+    auto fmt = [](float v) { return std::string(TextFormat("%.1f", v)); };
+    auto set_region = [&](int first, Region r) {
+        if (r.x0 > r.x1) std::swap(r.x0, r.x1);
+        if (r.y0 > r.y1) std::swap(r.y0, r.y1);
+        box_txt[first] = fmt(r.x0);     box_txt[first + 1] = fmt(r.x1);
+        box_txt[first + 2] = fmt(r.y0); box_txt[first + 3] = fmt(r.y1);
+    };
+    // pocetne vrijednosti: obje oblasti = cijeli prostor (isto kao make_map_scenario),
+    // korisnik ih onda suzava na dio mape gdje zeli startove odnosno ciljeve
+    const Region whole{min_x, min_y, max_x, max_y};
+    auto reset_regions = [&]() {
+        set_region(1, whole);
+        set_region(5, whole);
+        for (int i = 1; i < NBOX; ++i) box_bad[i] = false;
+    };
+    box_txt[0] = std::to_string(n);
+    reset_regions();
+    auto read_box = [&](int i, float& v) {
+        char* end = nullptr;
+        v = std::strtof(box_txt[i].c_str(), &end);
+        box_bad[i] = box_txt[i].empty() || *end != '\0' || !std::isfinite(v);
+        return !box_bad[i];
+    };
+    auto read_region = [&](int first, Region& r) {
+        bool ok = read_box(first, r.x0);
+        ok &= read_box(first + 1, r.x1);
+        ok &= read_box(first + 2, r.y0);
+        ok &= read_box(first + 3, r.y1);
+        return ok;
+    };
+    // procitaj polja, nasumicno razbacaj startove/ciljeve i resetuj simulaciju
+    auto regenerate = [&]() {
+        Region rs{}, rg{};
+        float nf = 0.f;
+        bool ok = read_box(0, nf) && nf >= 1.f;
+        box_bad[0] = !ok;
+        ok &= read_region(1, rs);
+        ok &= read_region(5, rg);
+        if (!ok) { panel_msg = "Neispravna vrijednost\n(crveno polje)"; return; }
+
+        const std::size_t want = static_cast<std::size_t>(nf);
+        Scenario ns = make_region_scenario(want, p, rs, rg, mp, gen_seed++);
+        if (ns.agents.size() == 0) { panel_msg = "Nema slobodnog mjesta\nu oblasti"; return; }
+        panel_msg = ns.agents.size() < want
+            ? TextFormat("Postavljeno %zu/%zu\n(nema mjesta za vise)", ns.agents.size(), want)
+            : TextFormat("Postavljeno %zu agenata\nseed %llu", ns.agents.size(),
+                         static_cast<unsigned long long>(gen_seed - 1));
+        sc = std::move(ns);
+        sim = Sim(sc.agents, sc.world, p, mp);
+        trail.assign(sim.state().size() * TRAIL_LEN, Vector2{});
+        paused = true; steps_done = 0; finish_step = -1; trail_count = 0; trail_head = 0;
+        record_trail();
+        if (!show_map)   // bez mape svijet zavisi od oblasti -> prilagodi kameru
+        {
+            min_x = sc.world.min_x; max_x = sc.world.max_x;
+            min_y = sc.world.min_y; max_y = sc.world.max_y;
+            if (!cam_user) cam = fit_camera();
+        }
+    };
+
+    // raspored bocne trake (ekranske koordinate)
+    //   N    [   ]
+    //   START  x [  ] - [  ]
+    //          y [  ] - [  ]
+    //   CILJ   x [  ] - [  ]
+    //          y [  ] - [  ]
+    //   [ Generisi ]
+    const int PX = 14, PY = HUD_TOP + 16, BW = 78, BH = 30, ROW = 36;
+    const int FS = 18;                                   // font polja i oznaka
+    const int COL0 = PX + 20, COL1 = COL0 + BW + 20;     // x pozicije lijevog i desnog polja
+    auto box_rect = [&](int i) -> Rectangle {
+        if (i == 0) return {COL0 * 1.f, PY + 36.f, BW * 1.f, BH * 1.f};
+        const int grp = (i - 1) / 4, k = (i - 1) % 4;       // grupa: start/cilj; k: x0 x1 y0 y1
+        const float y = PY + 106.f + grp * 106.f + (k / 2) * ROW;
+        return {(k % 2 ? COL1 : COL0) * 1.f, y, BW * 1.f, BH * 1.f};
+    };
+    const Rectangle gen_btn = {PX * 1.f, PY + 296.f, SB - 2.f * PX, 38.f};
+    const Rectangle reset_btn = {PX * 1.f, PY + 342.f, SB - 2.f * PX, 30.f};
+    auto over_panel = [&]() {
+        return show_panel && GetMousePosition().x < SB && GetMousePosition().y > HUD_TOP;
+    };
+
+    // desni klik + povuci = start oblast, SHIFT + desni klik + povuci = ciljna oblast
+    bool sel_active = false, sel_goal = false;
+    Vector2 sel_a{}, sel_b{};
+    bool panning = false;
+
     while (!WindowShouldClose())
     {
+        // ---- panel: fokus, kucanje, dugme ----
+        if (show_panel && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        {
+            focus = -1;
+            for (int i = 0; i < NBOX; ++i)
+                if (CheckCollisionPointRec(GetMousePosition(), box_rect(i))) focus = i;
+            if (CheckCollisionPointRec(GetMousePosition(), gen_btn)) regenerate();
+            if (CheckCollisionPointRec(GetMousePosition(), reset_btn))
+            {
+                reset_regions();
+                panel_msg = "Oblasti vracene na\ncijelu mapu";
+            }
+        }
+        const bool typing = show_panel && focus >= 0;
+        if (typing)
+        {
+            for (int ch = GetCharPressed(); ch > 0; ch = GetCharPressed())
+                if (((ch >= '0' && ch <= '9') || ch == '.' || ch == '-') && box_txt[focus].size() < 10)
+                    box_txt[focus] += static_cast<char>(ch);
+            if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !box_txt[focus].empty())
+                box_txt[focus].pop_back();
+            if (IsKeyPressed(KEY_TAB))
+                focus = (focus + (IsKeyDown(KEY_LEFT_SHIFT) ? NBOX - 1 : 1)) % NBOX;
+            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) { regenerate(); focus = -1; }
+        }
+        else
+        {
+            while (GetCharPressed() > 0) {}   // isprazni red znakova
+        }
+
+        // ---- izbor oblasti misem (desno dugme) ----
+        if (!map_mode && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && !over_panel())
+        {
+            sel_active = true;
+            sel_goal = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+            sel_a = sel_b = GetScreenToWorld2D(GetMousePosition(), cam);
+        }
+        if (sel_active)
+        {
+            sel_b = GetScreenToWorld2D(GetMousePosition(), cam);
+            if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT))
+            {
+                sel_active = false;
+                if (std::fabs(sel_b.x - sel_a.x) > 1e-3f && std::fabs(sel_b.y - sel_a.y) > 1e-3f)
+                {
+                    set_region(sel_goal ? 5 : 1, {sel_a.x, sel_a.y, sel_b.x, sel_b.y});
+                    if (!show_panel) { show_panel = true; refit_or_recenter(cam_user, cam); }
+                    panel_msg = sel_goal ? "Ciljna oblast izabrana.\nENTER = generisi"
+                                         : "Start oblast izabrana.\nENTER = generisi";
+                }
+            }
+        }
+
         // ---- ulaz ----
+        if (!typing) {
+        if (IsKeyPressed(KEY_ENTER) && show_panel) regenerate();
+        if (IsKeyPressed(KEY_E) && !map_mode)
+        {
+            show_panel = !show_panel; focus = -1;
+            refit_or_recenter(cam_user, cam);   // mapa zauzme oslobodjeni prostor
+        }
         if (IsKeyPressed(KEY_SPACE)) paused = !paused;
         if (IsKeyPressed(KEY_G)) show_goals = !show_goals;
         if (IsKeyPressed(KEY_C)) show_markers = !show_markers;
@@ -127,16 +302,15 @@ int main(int argc, char** argv)
         if (IsKeyPressed(KEY_R))    { sim = Sim(sc.agents, sc.world, p, mp); paused = true; steps_done = 0; finish_step = -1; trail_count = 0; record_trail(); }
         if (IsKeyPressed(KEY_T))    show_trails = !show_trails;
         if (IsKeyPressed(KEY_F11))  ToggleBorderlessWindowed();
-
-        if (IsWindowResized())
-        {
-            if (cam_user)
-                cam.offset = {GetScreenWidth() / 2.f, GetScreenHeight() / 2.f};
-            else
-                cam = fit_camera();
         }
 
-        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+        if (IsWindowResized())
+            refit_or_recenter(cam_user, cam);
+
+        // pan samo ako klik nije poceo na panelu
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) panning = !over_panel();
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) panning = false;
+        if (panning)
         {
             Vector2 d = GetMouseDelta();
             cam.target.x -= d.x / cam.zoom;
@@ -144,7 +318,7 @@ int main(int argc, char** argv)
             if (d.x != 0.f || d.y != 0.f) cam_user = true;
         }
         float wheel = GetMouseWheelMove();
-        if (wheel != 0.f)
+        if (wheel != 0.f && !over_panel())
         {
             cam_user = true;
             Vector2 before = GetScreenToWorld2D(GetMousePosition(), cam);
@@ -264,6 +438,30 @@ int main(int argc, char** argv)
                     DrawCircleV({a.x[i], a.y[i]}, r, c);
             }
         }
+
+        // oblasti iz panela: zeleno = start, crveno = cilj; povlacenje = isprekidano bijelo
+        if (show_panel)
+        {
+            const float lw = 2.f / cam.zoom;   // ~2 px bez obzira na zoom
+            auto draw_region = [&](int first, Color c) {
+                Region r{};
+                if (!read_region(first, r)) return;
+                const Rectangle rr = {std::min(r.x0, r.x1), std::min(r.y0, r.y1),
+                                      std::fabs(r.x1 - r.x0), std::fabs(r.y1 - r.y0)};
+                DrawRectangleRec(rr, Fade(c, 0.12f));
+                DrawRectangleLinesEx(rr, lw, Fade(c, 0.9f));
+            };
+            draw_region(1, Color{90, 220, 120, 255});
+            draw_region(5, Color{240, 90, 90, 255});
+        }
+        if (sel_active)
+        {
+            const Rectangle rr = {std::min(sel_a.x, sel_b.x), std::min(sel_a.y, sel_b.y),
+                                  std::fabs(sel_b.x - sel_a.x), std::fabs(sel_b.y - sel_a.y)};
+            const Color c = sel_goal ? Color{240, 90, 90, 255} : Color{90, 220, 120, 255};
+            DrawRectangleRec(rr, Fade(c, 0.2f));
+            DrawRectangleLinesEx(rr, 2.f / cam.zoom, RAYWHITE);
+        }
         EndMode2D();
 
         // ---- HUD ----
@@ -332,6 +530,94 @@ int main(int argc, char** argv)
                 const int pw = MeasureText(ptxt, 24);
                 DrawText(ptxt, sw - pw - 16, 17, 24, Color{255, 200, 40, 255});
             }
+            // ---- bocna traka: nasumicni raspored ----
+            if (show_panel)
+            {
+                const Color txt = {200, 200, 210, 255}, dim = {120, 120, 132, 255};
+                const Color c_start = {90, 220, 120, 255}, c_goal = {240, 90, 90, 255};
+                DrawRectangle(0, HUD_TOP, SB, sh - HUD_TOP, Color{14, 14, 19, 255});
+                DrawLine(SB, HUD_TOP, SB, sh, Color{60, 60, 75, 255});
+                DrawText("Nasumicni raspored", PX, PY, 20, RAYWHITE);
+
+                // tekst vertikalno centriran u redu polja
+                const auto row_y = [&](int i) { return static_cast<int>(box_rect(i).y) + (BH - FS) / 2; };
+                DrawText("N", PX, row_y(0), FS, txt);
+                DrawText("agenata", COL0 + BW + 8, row_y(0), FS, dim);
+
+                const char* grp_name[2] = {"START  (od - do)", "CILJ  (od - do)"};
+                const Color grp_col[2] = {c_start, c_goal};
+                for (int g = 0; g < 2; ++g)
+                {
+                    const int ix = 1 + g * 4, iy = 3 + g * 4;
+                    const int ly = static_cast<int>(box_rect(ix).y) - FS - 8;   // naslov grupe iznad polja
+                    DrawRectangle(PX, ly + 4, 11, 11, grp_col[g]);           // kvadratic u boji oblasti
+                    DrawText(grp_name[g], PX + 18, ly, FS, grp_col[g]);
+                    DrawText("x", PX, row_y(ix), FS, txt);
+                    DrawText("y", PX, row_y(iy), FS, txt);
+                    DrawText("-", COL0 + BW + 6, row_y(ix), FS, dim);
+                    DrawText("-", COL0 + BW + 6, row_y(iy), FS, dim);
+                }
+
+                for (int i = 0; i < NBOX; ++i)
+                {
+                    const Rectangle r = box_rect(i);
+                    const bool f = (i == focus);
+                    const bool hov = CheckCollisionPointRec(GetMousePosition(), r);
+                    DrawRectangleRec(r, f ? Color{40, 40, 55, 255} : Color{26, 26, 34, 255});
+                    DrawRectangleLinesEx(r, f || box_bad[i] ? 2.f : 1.f,
+                                         box_bad[i] ? Color{240, 70, 70, 255}
+                                       : f ? Color{255, 214, 90, 255}
+                                       : hov ? Color{130, 130, 150, 255}
+                                             : Color{70, 70, 85, 255});
+                    const int ty = static_cast<int>(r.y) + (BH - FS) / 2;
+                    DrawText(box_txt[i].c_str(), static_cast<int>(r.x) + 7, ty, FS, RAYWHITE);
+                    if (f && (static_cast<int>(GetTime() * 2.0) % 2 == 0))   // treptajuci kursor
+                    {
+                        const int cx = static_cast<int>(r.x) + 8 + MeasureText(box_txt[i].c_str(), FS);
+                        DrawRectangle(cx, ty, 2, FS, RAYWHITE);
+                    }
+                }
+
+                const bool hover = CheckCollisionPointRec(GetMousePosition(), gen_btn);
+                DrawRectangleRec(gen_btn, hover ? Color{70, 110, 200, 255} : Color{50, 80, 160, 255});
+                const char* bt = "Generisi";
+                DrawText(bt, static_cast<int>(gen_btn.x + (gen_btn.width - MeasureText(bt, 20)) / 2),
+                         static_cast<int>(gen_btn.y + (gen_btn.height - 20) / 2), 20, RAYWHITE);
+
+                const bool hover_r = CheckCollisionPointRec(GetMousePosition(), reset_btn);
+                DrawRectangleRec(reset_btn, hover_r ? Color{48, 48, 62, 255} : Color{32, 32, 42, 255});
+                DrawRectangleLinesEx(reset_btn, 1.f, Color{80, 80, 95, 255});
+                const char* rt = "Reset (cijela mapa)";
+                DrawText(rt, static_cast<int>(reset_btn.x + (reset_btn.width - MeasureText(rt, 16)) / 2),
+                         static_cast<int>(reset_btn.y + (reset_btn.height - 16) / 2), 16, txt);
+
+                const int msg_y = static_cast<int>(reset_btn.y + reset_btn.height) + 14;
+                if (!panel_msg.empty())
+                    DrawText(panel_msg.c_str(), PX, msg_y, 16, Color{255, 214, 90, 255});
+
+                // legenda: TIPKA = znacenje (tipka zuto, znacenje sivo)
+                struct Leg { const char* key; const char* what; };
+                const Leg legend[] = {
+                    {"TAB", "sljedece polje"},
+                    {"ENTER", "generisi"},
+                    {"RMB", "start oblast"},
+                    {"SHIFT+RMB", "cilj oblast"},
+                    {"E", "sakrij traku"},
+                };
+                int leg_y = msg_y + 56;
+                DrawLine(PX, leg_y - 10, SB - PX, leg_y - 10, Color{50, 50, 62, 255});
+                DrawText("Tipke", PX, leg_y, 16, txt);
+                leg_y += 24;
+                for (const Leg& l : legend)
+                {
+                    const int kw = MeasureText(l.key, 16);
+                    DrawText(l.key, PX, leg_y, 16, Color{255, 214, 90, 255});
+                    DrawText(TextFormat("= %s", l.what), PX + kw + 6, leg_y, 16, txt);
+                    leg_y += 22;
+                }
+                DrawText("RMB = desni klik misa\n(drzi i povuci po mapi)", PX, leg_y + 6, 14, dim);
+            }
+
             draw_key_bar({{"SPACE", "pauza", -1}, {"RIGHT", "korak", -1},
                           {"UP/DOWN", "brzina", -1},
                           {"G", "linije", show_goals ? 1 : 0},
@@ -339,7 +625,9 @@ int main(int argc, char** argv)
                           {"T", "tragovi", show_trails ? 1 : 0},
                           {"F", "polje", show_field ? 1 : 0},
                           {"L", "zidovi", show_segments ? 1 : 0},
-                          {"R", "reset", -1}, {"HOME", "kamera", -1},
+                          {"R", "reset", -1}, {"E", "raspored", show_panel ? 1 : 0},
+                          {"RMB", "start obl.", -1}, {"SHIFT+RMB", "cilj obl.", -1},
+                          {"HOME", "kamera", -1},
                           {"F11", "fullscreen", -1}, {"tocak", "zoom", -1},
                           {"LMB", "pan", -1}});
         }
