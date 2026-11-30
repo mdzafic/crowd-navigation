@@ -293,3 +293,57 @@ Manji N (ukupno, 1 → 4 → 8 niti): N = 1000: 0.838 → 0.538 → 0.582 ms; N 
 **Zaključak:** ispravna paralelna verzija; ukupno 2.35x na 4 niti i 2.75x na 8 niti pri N = 20000 (High performance, 15 ponavljanja). Daleko od idealnog 4x: slabije skaliranje ORCA-e, turbo, serijska mreža.
 
 **Sljedeće:** EXP-007 na mapi (`-Map`); EXP-008 (rasporedi i chunk, vrijeme po niti, disk i mapa).
+
+---
+
+## EXP-008 | 2026-11-30 | OpenMP: raspored iteracija (static / dynamic / guided) i neravnoteža niti
+
+**Verzija koda:** grana `openmp`, baseline poređenja EXP-007 (`be21a26`). Izmjene: `src/sim.cpp`, `include/sim.hpp`, `src/main.cpp`, `src/viz_main.cpp`, `scripts/run_bench.ps1`, `tests/test_parallel.cpp`.
+
+**Hipoteza:** ORCA u EXP-007 skalira slabije od top-k (2.2x naspram 2.5x na 4 niti) zbog neravnoteže posla sa `schedule(static)`: komadi agenata nemaju jednak broj susjeda, aktivnih ograničenja i iteracija LP-a, pa jedna nit kasni, a ostale čekaju na barijeri. `dynamic`/`guided` bi to trebali izravnati.
+
+**Promjena:**
+- Obje petlje (faza 2 i 3) imaju `schedule(runtime)`; raspored se bira u `crowd_bench --schedule vrsta[,chunk]` (`omp_set_schedule`) bez rekompajliranja. Bez opcije: `static` (libgomp bi za `runtime` inače uzeo `dynamic,1`, provjereno `omp_get_schedule`).
+- **Mjerenje neravnoteže:** svaka nit mjeri vrijeme rada u petlji (`omp_get_wtime`). Petlje su `nowait` + eksplicitna `#pragma omp barrier`, pa se vrijeme uzima prije čekanja. Neravnoteža = max / prosjek vremena niti (1.0 = savršeno), prosjek po koraku. Niz `busy_` je `alignas(64)` po niti (bez false sharinga).
+- CSV: nove kolone `schedule` (npr. `dynamic:64`), `topk_imb`, `orca_imb`; stari redovi: `static:0` za EXP-007*, prazno za serijske.
+
+**Ispravnost:** `test_parallel` sada poredi i `dynamic,16` (4 niti), `dynamic,1` (8 niti) i `guided,64` (4 niti) sa 1 niti: svi hash-ovi identični (disk N = 5000; mape N = 600, smanjeno sa 1500 jer je serijska izgradnja navigacijskih polja dominirala trajanjem testa).
+
+**Parametri:** `antipodal_disk`, N = 20000, k = 10, zagrijavanje 20, mjerenje 21..120, 15 ponavljanja, medijan; 4 i 8 niti; Visoka performansa + punjač. Oznaka `EXP-008`.
+
+**Rezultati (ms/korak, medijan; neravnoteža = max/prosjek):**
+
+| Niti | Raspored | ukupno | top-k | ORCA | neur. top-k | neur. ORCA |
+|---:|---|---:|---:|---:|---:|---:|
+| 4 | static | 7.04 | 4.28 | 2.49 | 1.07 | 1.16 |
+| 4 | static,64 | 7.79 | 4.59 | 2.96 | 1.06 | 1.09 |
+| 4 | dynamic,16 | 7.00 | 4.28 | 2.47 | 1.01 | 1.01 |
+| 4 | dynamic,64 | 6.70 | 4.21 | 2.18 | 1.01 | 1.01 |
+| 4 | **dynamic,256** | **6.53** | 4.17 | 2.13 | 1.03 | 1.03 |
+| 4 | guided,16 | 6.57 | 4.14 | 2.20 | 1.04 | 1.10 |
+| 4 | guided,64 | 7.35 | 4.53 | 2.57 | 1.04 | 1.09 |
+| 4 | guided,256 | 6.76 | 4.19 | 2.34 | 1.04 | 1.11 |
+| 8 | static | 5.12 | 3.00 | 1.88 | 1.08 | 1.14 |
+| 8 | static,64 | 5.04 | 2.96 | 1.84 | 1.04 | 1.07 |
+| 8 | dynamic,16 | 5.13 | 2.96 | 1.93 | 1.02 | 1.03 |
+| 8 | **dynamic,64** | **4.97** | 2.94 | 1.79 | 1.03 | 1.03 |
+| 8 | dynamic,256 | 6.00 | 3.51 | 2.17 | 1.12 | 1.12 |
+| 8 | guided,16 | 5.26 | 3.07 | 1.92 | 1.06 | 1.09 |
+| 8 | guided,64 | 5.06 | 2.98 | 1.83 | 1.04 | 1.07 |
+| 8 | guided,256 | 5.02 | 2.97 | 1.80 | 1.05 | 1.07 |
+
+**Šum:** raspon min–max po konfiguraciji je velik (npr. 4 niti `static`: 5.30–9.88 ms), a `static` sa 4 niti je ovdje 7.04 ms naspram 6.43 ms u EXP-007 (ista konfiguracija, drugi dan). Razlike u vremenu manje od ~5–10% su unutar šuma. **Neravnoteža je pouzdanija mjera** od apsolutnog vremena, jer je omjer unutar istog koraka i ne zavisi od takta.
+
+**Zapažanja:**
+- **Neravnoteža postoji i `dynamic` je uklanja:** ORCA sa `static` 1.14–1.16 (najsporija nit radi ~15% duže od prosjeka), sa `dynamic,16/64` 1.01–1.03. Top-k je i sa `static` skoro ravnomjeran (1.07–1.08).
+- **Dobit u vremenu je mala:** 4 niti ORCA 2.49 → 2.13 ms (−15%), ukupno 7.04 → 6.53 ms (−7%); 8 niti ukupno 5.12 → 4.97 ms (−3%, u šumu).
+- **Gornja granica dobiti od balansiranja** je očekivano mala: ORCA je ~35% koraka, a ravnoteža može uštedjeti najviše ~1 − 1/1.16 ≈ 14% ORCA-e, tj. ~5% ukupno. **Neravnoteža zato NIJE glavni razlog** što je ubrzanje 2.35x, a ne 4x; ostaju memorija/keš, turbo (niži takt sa više jezgara) i serijska mreža.
+- **Prevelik chunk sa više niti:** `dynamic,256` sa 8 niti je najgori (6.00 ms, neravnoteža 1.12): 20000/256 ≈ 78 komada na 8 niti ≈ 10 po niti, pa zadnji komadi ostave niti bez posla. Sa 4 niti (~20 komada po niti) isti chunk je najbolji.
+- **`static,64`** (komadi od 64 dijeljeni ukrug) smanjuje neravnotežu sa 8 niti (1.07) jer raspršuje guste dijelove diska na sve niti, bez troška dinamičke dodjele, ali sa 4 niti nije pomogao.
+- **`guided`** ne pomaže ORCA-i više od `dynamic` (1.07–1.11): veliki početni komadi zadrže dio neravnoteže.
+
+**Zaključak:** hipoteza djelimično potvrđena. Neravnoteža sa `static` postoji (ORCA ~1.15) i `dynamic` je skoro potpuno uklanja, ali je dobit u vremenu 3–7%, jer neravnoteža čini mali dio gubitka. Kao podrazumijevani raspored usvojen je **`dynamic,64`** (dobar i sa 4 i sa 8 niti, neravnoteža ≤ 1.03, bez rizika prevelikog chunka).
+
+**Nije urađeno:** isto mjerenje na mapi (`stubovi_mini`), gdje je posao po agentu neravnomjerniji (zidovi). Serijska izgradnja navigacijskih polja u `Sim` konstruktoru traje ~15 s po ponavljanju za N = 4368, pa je mjerenje odloženo.
+
+**Sljedeće:** EXP-009 (spajanje faza 2 i 3) cilja memorijski saobraćaj i barijeru, što je prema ovom rezultatu veći izvor gubitka od neravnoteže.

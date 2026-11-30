@@ -4,6 +4,44 @@
 #include <utility>
 #include <chrono>
 #include <vector>
+#include <algorithm>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+namespace
+{
+    // Male pomocne funkcije da kod radi i bez OpenMP-a.
+#ifdef _OPENMP
+    inline int thread_id() { return omp_get_thread_num(); }
+    inline int team_size() { return omp_get_num_threads(); }
+    inline int max_threads() { return omp_get_max_threads(); }
+    inline double wtime() { return omp_get_wtime(); }
+#else
+    inline int thread_id() { return 0; }
+    inline int team_size() { return 1; }
+    inline int max_threads() { return 1; }
+    inline double wtime()
+    {
+        return std::chrono::duration<double>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+#endif
+
+    // Neravnoteza = max / prosjek vremena rada niti (1.0 = savrseno).
+    template <class Get>
+    double imbalance(const std::vector<crowd::ThreadBusy>& b, int team, Get get)
+    {
+        double mx = 0, sum = 0;
+        for (int t = 0; t < team; ++t)
+        {
+            const double v = get(b[static_cast<std::size_t>(t)]);
+            mx = std::max(mx, v);
+            sum += v;
+        }
+        return sum > 0 ? mx / (sum / team) : 1.0;
+    }
+}
 
 #ifdef CROWD_DIAG
 namespace crowd
@@ -78,16 +116,28 @@ namespace crowd
         //    -> sada svaka nit ima svoj lokalni bafer wall_lines.
         // Zato je rezultat bit-identican serijskom za bilo koji broj niti
         // (provjerava tests/test_parallel.cpp).
+        //
+        // EXP-008: raspored je schedule(runtime) -> bira se bez rekompajliranja
+        // (omp_set_schedule u crowd_bench --schedule, ili OMP_SCHEDULE).
+        // Svaka nit mjeri koliko je radila u svakoj petlji (busy_), pa se
+        // racuna neravnoteza max/prosjek. Zato petlje imaju "nowait" +
+        // eksplicitnu barijeru: vrijeme se uzima PRIJE cekanja na ostale niti.
         const float rad = p_.interaction_radius();
         auto t2 = t1;
+        if (busy_.size() < static_cast<std::size_t>(max_threads()))
+            busy_.resize(static_cast<std::size_t>(max_threads()));
+        int team = 1;
 
 #pragma omp parallel
         {
+        const int tid = thread_id();
+        if (tid == 0) team = team_size();
         std::vector<Line> wall_lines(map_ ? map_->segments.size() : 0);
 
         // Faza 2: k najblizih (EXP-006: obilazak celija od najblize, prag se
         // smanjuje na d2 k-tog susjeda, cijele celije se odsijecaju).
-#pragma omp for schedule(static)
+        double w0 = wtime();
+#pragma omp for schedule(runtime) nowait
         for (std::size_t i = 0; i < n; ++i)
         {
             neighbor_counts_[i] = grid_.k_nearest(
@@ -95,13 +145,16 @@ namespace crowd
                 neighbor_ids_.data() + i * p_.max_neighbors,
                 neighbor_distances_.data() + i * p_.max_neighbors);
         }
+        busy_[static_cast<std::size_t>(tid)].topk = wtime() - w0;
 
-        // Kraj "omp for" ima implicitnu barijeru -> sve niti su zavrsile fazu 2.
+        // Sve niti moraju zavrsiti fazu 2 prije faze 3.
+#pragma omp barrier
 #pragma omp single nowait
         t2 = clk::now();
 
         // Faza 3: ORCA + pomak
-#pragma omp for schedule(static)
+        w0 = wtime();
+#pragma omp for schedule(runtime) nowait
         for (std::size_t i = 0; i < n; ++i)
         {
             const std::size_t count = neighbor_counts_[i];
@@ -233,6 +286,7 @@ namespace crowd
             next_.gx[i] = map_ ? goal_x_[i] : cur_.gx[i];
             next_.gy[i] = map_ ? goal_y_[i] : cur_.gy[i];
         }
+        busy_[static_cast<std::size_t>(tid)].orca = wtime() - w0;
 
         } // kraj omp parallel (implicitna barijera)
 
@@ -246,6 +300,8 @@ namespace crowd
             times->grid_ms = ms(t0, t1);
             times->topk_ms = ms(t1, t2);
             times->orca_ms = ms(t2, t3);
+            times->topk_imb = imbalance(busy_, team, [](const ThreadBusy& b) { return b.topk; });
+            times->orca_imb = imbalance(busy_, team, [](const ThreadBusy& b) { return b.orca; });
         }
     }
 

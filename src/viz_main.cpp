@@ -11,6 +11,9 @@
 #include "sim.hpp"
 #include "scenario.hpp"
 #include "navfield.hpp"
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 using namespace crowd;
 
@@ -35,6 +38,11 @@ static Scenario make_head_on(const Params& p, float y_offset)
 
 int main(int argc, char** argv)
 {
+#ifdef _OPENMP
+    // Sim::step koristi schedule(runtime); bez OMP_SCHEDULE libgomp bi uzeo
+    // dynamic,1 (sporo), pa je podrazumijevano dynamic,64 kao u crowd_bench (EXP-008).
+    if (!std::getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 64);
+#endif
     Params p;
 
     // --map <fajl>        : samo prikaz mape (korak 1)

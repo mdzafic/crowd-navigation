@@ -19,6 +19,16 @@ namespace crowd
     struct StepTimes
     {
         double grid_ms = 0, topk_ms = 0, orca_ms = 0;
+        // Neravnoteza opterecenja niti u fazi: max / prosjek vremena rada
+        // (1.0 = sve niti radile jednako dugo; 1.5 = najsporija 50% iznad prosjeka).
+        double topk_imb = 1, orca_imb = 1;
+    };
+
+    // Vrijeme rada jedne niti u fazama 2 i 3 (s). Poravnato na cache liniju
+    // (64 B) da niti ne pisu u istu liniju (false sharing).
+    struct alignas(64) ThreadBusy
+    {
+        double topk = 0, orca = 0;
     };
 
     // Tanak interfejs izmedju simulacije i vizualizatora.
@@ -53,6 +63,7 @@ namespace crowd
         const Map* map_ = nullptr;
         NavFields nav_;
         std::vector<int> agent_field_;
+        std::vector<ThreadBusy> busy_;         // vrijeme rada po niti (EXP-008)
         std::vector<float> goal_x_, goal_y_;   // pravi ciljevi (cur_.gx se u koraku privremeno mijenja)
     };
 }

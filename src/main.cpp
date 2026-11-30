@@ -1,6 +1,7 @@
 // Baseline: mjeri cijeli Sim::step() po fazama (mreza, top-k, ORCA).
 // Opcije: --csv <fajl> (dodaje redove), --label <oznaka eksperimenta>,
-//         --n <N>, --threads <broj OpenMP niti>
+//         --n <N>, --threads <broj OpenMP niti>,
+//         --schedule <static|dynamic|guided>[,chunk]  (npr. dynamic,64)
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -23,12 +24,41 @@ static double median(std::vector<double> v)
 static double vmin(const std::vector<double>& v) { return *std::min_element(v.begin(), v.end()); }
 static double vmax(const std::vector<double>& v) { return *std::max_element(v.begin(), v.end()); }
 
+// Postavlja raspored za petlje sa schedule(runtime) u Sim::step.
+// Vraca oznaku za CSV u obliku "vrsta:chunk" (bez zareza, npr. "dynamic:64";
+// chunk 0 = podrazumijevani). Prazan spec -> dynamic,64 (EXP-008; libgomp bi za
+// schedule(runtime) uzeo dynamic,1).
+static bool set_schedule(const std::string& spec, std::string& tag)
+{
+    std::string kind = spec.empty() ? "dynamic,64" : spec;   // EXP-008: najbolji izbor
+    int chunk = 0;
+    const auto comma = kind.find(',');
+    if (comma != std::string::npos)
+    {
+        chunk = std::atoi(kind.c_str() + comma + 1);
+        kind = kind.substr(0, comma);
+    }
+#ifdef _OPENMP
+    omp_sched_t k;
+    if (kind == "static") k = omp_sched_static;
+    else if (kind == "dynamic") k = omp_sched_dynamic;
+    else if (kind == "guided") k = omp_sched_guided;
+    else return false;
+    omp_set_schedule(k, chunk);
+#else
+    if (kind != "static" && kind != "dynamic" && kind != "guided") return false;
+#endif
+    tag = kind + ":" + std::to_string(chunk);
+    return true;
+}
+
 int main(int argc, char** argv)
 {
     // Izdvoji opcije --csv i --label; ostalo su pozicioni argumenti.
     std::string csv_path, label = "none";
     std::size_t force_n = 0;
     int threads = 0; // 0 = podrazumijevano (OMP_NUM_THREADS ili sva jezgra)
+    std::string schedule_spec; // prazno = dynamic,64 (EXP-008)
     std::vector<std::string> a;
     a.push_back(argv[0]);
     for (int i = 1; i < argc; ++i)
@@ -42,6 +72,8 @@ int main(int argc, char** argv)
             force_n = std::strtoull(argv[++i], nullptr, 10);
         else if (s == "--threads" && i + 1 < argc)
             threads = std::atoi(argv[++i]);
+        else if (s == "--schedule" && i + 1 < argc)
+            schedule_spec = argv[++i];
         else
             a.push_back(s);
     }
@@ -55,6 +87,13 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "Upozorenje: build bez OpenMP-a, --threads se ignorise.\n");
     threads = 1;
 #endif
+    std::string schedule;
+    if (!set_schedule(schedule_spec, schedule))
+    {
+        std::fprintf(stderr, "Nepoznat raspored '%s' (static|dynamic|guided[,chunk]).\n",
+            schedule_spec.c_str());
+        return 2;
+    }
 
     bool map_mode = false;
     Map map;
@@ -136,19 +175,22 @@ int main(int argc, char** argv)
         std::fseek(csv, 0, SEEK_END);
         if (std::ftell(csv) == 0)
             std::fprintf(csv, "label,scenario,k,warmup,steps,N,repeat,grid_ms,topk_ms,orca_ms,"
-                "total_ms,us_per_agent,avg_neighbors,frac_at_k,reached,threads\n");
+                "total_ms,us_per_agent,avg_neighbors,frac_at_k,reached,threads,"
+                "schedule,topk_imb,orca_imb\n");
     }
 
     std::printf("label=%s scenarij=%s, k=%zu, zagrijavanje %d koraka, mjereni koraci %d..%d, "
-        "%d ponavljanja (medijana), niti=%d\n",
+        "%d ponavljanja (medijana), niti=%d, raspored=%s\n",
         label.c_str(), scen_name.c_str(), Params{}.max_neighbors,
-        warmup_steps, warmup_steps + 1, warmup_steps + measure_steps, repeats, threads);
-    std::printf("%7s %10s %10s %10s %10s %10s %10s %8s %8s\n",
-        "N", "mreza ms", "top-k ms", "ORCA ms", "ukupno ms", "min", "max", "us/agent", "avg_nb");
+        warmup_steps, warmup_steps + 1, warmup_steps + measure_steps, repeats, threads,
+        schedule.c_str());
+    std::printf("%7s %10s %10s %10s %10s %10s %10s %8s %8s %8s %8s\n",
+        "N", "mreza ms", "top-k ms", "ORCA ms", "ukupno ms", "min", "max", "us/agent", "avg_nb",
+        "neur.tk", "neur.orca");
 
     for (std::size_t n : sizes)
     {
-        std::vector<double> grid, topk, orca, total, avgnb;
+        std::vector<double> grid, topk, orca, total, avgnb, timb, oimb;
         for (int r = 0; r < repeats; ++r)
         {
             Params p;
@@ -161,16 +203,20 @@ int main(int argc, char** argv)
 
             for (int s = 0; s < warmup_steps; ++s) sim.step();
 
-            double g = 0, t = 0, o = 0;
+            double g = 0, t = 0, o = 0, ti = 0, oi = 0;
             StepTimes st;
             for (int s = 0; s < measure_steps; ++s)
             {
                 sim.step(&st);
                 g += st.grid_ms; t += st.topk_ms; o += st.orca_ms;
+                ti += st.topk_imb; oi += st.orca_imb;
             }
             const double gm = g / measure_steps, tm = t / measure_steps, om = o / measure_steps;
             grid.push_back(gm); topk.push_back(tm); orca.push_back(om);
             total.push_back(gm + tm + om);
+            // prosjecna neravnoteza niti po koraku (max/prosjek vremena rada)
+            const double tim = ti / measure_steps, oim = oi / measure_steps;
+            timb.push_back(tim); oimb.push_back(oim);
 
             // Opterecenje na kraju mjerenja (stanje nakon posljednjeg koraka).
             double sum_nb = 0; std::size_t at_k = 0;
@@ -185,15 +231,16 @@ int main(int argc, char** argv)
             avgnb.push_back(nb);
 
             if (csv)
-                std::fprintf(csv, "%s,%s,%zu,%d,%d,%zu,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.4f,%zu,%d\n",
+                std::fprintf(csv, "%s,%s,%zu,%d,%d,%zu,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.4f,%zu,%d,%s,%.4f,%.4f\n",
                     label.c_str(), scen_name.c_str(), p.max_neighbors, warmup_steps,
                     measure_steps, n, r, gm, tm, om, gm + tm + om,
-                    (gm + tm + om) * 1000.0 / static_cast<double>(n), nb, fk, sim.reached(), threads);
+                    (gm + tm + om) * 1000.0 / static_cast<double>(n), nb, fk, sim.reached(), threads,
+                    schedule.c_str(), tim, oim);
         }
         const double tot = median(total);
-        std::printf("%7zu %10.3f %10.3f %10.3f %10.3f %10.3f %10.3f %8.3f %8.2f\n",
+        std::printf("%7zu %10.3f %10.3f %10.3f %10.3f %10.3f %10.3f %8.3f %8.2f %8.3f %8.3f\n",
             n, median(grid), median(topk), median(orca), tot, vmin(total), vmax(total),
-            tot * 1000.0 / static_cast<double>(n), median(avgnb));
+            tot * 1000.0 / static_cast<double>(n), median(avgnb), median(timb), median(oimb));
     }
     if (csv) std::fclose(csv);
 

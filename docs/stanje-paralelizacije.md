@@ -2,18 +2,20 @@
 
 Pregled onoga što je urađeno u paralelizaciji i šta slijedi. Detaljna mjerenja su u `optimizacija-log.md`, a plan u `plan-paralelizacija.md`.
 
-**Zadnje ažuriranje:** 2026-11-29 · **Grana:** `openmp` · **Zadnji eksperiment:** EXP-007
+**Zadnje ažuriranje:** 2026-11-30 · **Grana:** `openmp` · **Zadnji eksperiment:** EXP-008
 
 ## Stanje po fazama koraka (`Sim::step`, `src/sim.cpp`)
 
 | Faza | Udio vremena (1 nit, N = 20000) | Stanje | Kako |
 |---|---:|---|---|
 | 1. Gradnja mreže (`Grid::build`) | ~1% | ⬜ serijska | planirano EXP-012 (lokalni histogrami po niti + prefix sum) |
-| 2. Top-k (`Grid::k_nearest`) | ~65% | ✅ paralelna | `#pragma omp for schedule(static)` po agentima |
-| 3. ORCA + pomak | ~34% | ✅ paralelna | `#pragma omp for schedule(static)` po agentima, bafer zidova po niti |
+| 2. Top-k (`Grid::k_nearest`) | ~65% | ✅ paralelna | `#pragma omp for schedule(runtime)` po agentima |
+| 3. ORCA + pomak | ~34% | ✅ paralelna | `#pragma omp for schedule(runtime)` po agentima, bafer zidova po niti |
 | 4. Zamjena `cur_` ↔ `next_` | ~0% | — serijska | nema potrebe |
 
-Faze 2 i 3 su u **jednoj** `#pragma omp parallel` regiji (niti se ne stvaraju dvaput po koraku). Između njih je implicitna barijera kraja `omp for`.
+Faze 2 i 3 su u **jednoj** `#pragma omp parallel` regiji (niti se ne stvaraju dvaput po koraku). Petlje su `nowait`, a između faza je eksplicitna `#pragma omp barrier` (da bi svaka nit mogla izmjeriti svoje vrijeme rada prije čekanja).
+
+**Raspored:** `schedule(runtime)`, bira se sa `crowd_bench --schedule`. Podrazumijevano je **`dynamic,64`** (rezultat EXP-008) u benchmarku, vizualizatoru i skripti.
 
 ## Uklonjeni data race-ovi
 
@@ -22,16 +24,18 @@ Faze 2 i 3 su u **jednoj** `#pragma omp parallel` regiji (niti se ne stvaraju dv
 | `wall_lines_` (član `Sim`) | jedan zajednički bafer zidnih ORCA ograničenja; niti su prepisivale jedna drugoj | lokalni `std::vector<Line> wall_lines` po niti | ✅ EXP-007 |
 | `g_cand`, `g_inradius`, `g_inserted` (`CROWD_DIAG`) | globalni brojači koje povećavaju sve niti | `reduction` ili DIAG samo sa 1 niti | ⬜ otvoreno (samo dijagnostički build) |
 
-Zašto ostatak nije race: agent `i` čita samo `cur_` (ne mijenja se tokom koraka) i piše samo svoje `[i]` (`next_`, liste susjeda, `orca_line_buffers_`, `cur_.gx/gy[i]`).
+Zašto ostatak nije race: agent `i` čita samo `cur_` (ne mijenja se tokom koraka) i piše samo svoje `[i]` (`next_`, liste susjeda, `orca_line_buffers_`, `cur_.gx/gy[i]`). Vrijeme rada niti (`busy_`) svaka nit piše u svoj element, poravnat na 64 B (bez false sharinga).
 
 ## Ispravnost
 
-- `tests/test_parallel.cpp` (ctest `parallel_bit_identical`): hash pozicija, brzina i susjeda nakon svakog koraka za 1, 2, 4 i 8 niti. Disk N = 5000, `stubovi_mini` i `labirint_mini` N = 1500.
-- Stanje: ✅ bit-identično za sve brojeve niti (svih 7 testova prolazi).
+- `tests/test_parallel.cpp` (ctest `parallel_bit_identical`): hash pozicija, brzina i susjeda nakon svakog koraka za 1, 2, 4 i 8 niti sa `static`, te `dynamic,16`, `dynamic,1` i `guided,64`. Disk N = 5000, `stubovi_mini` i `labirint_mini` N = 600.
+- Stanje: ✅ bit-identično za sve brojeve niti i sve rasporede (svih 7 testova prolazi).
 
 ## Trenutni rezultati (antipodalni disk, N = 20000)
 
-Napajanje Visoka performansa, punjač, 15 ponavljanja, medijan (`EXP-007` u `results/bench.csv`).
+Napajanje Visoka performansa, punjač, 15 ponavljanja, medijan.
+
+**Skaliranje sa `static` (EXP-007):**
 
 | Niti | 1 | 2 | 3 | 4 | 6 | 8 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -41,24 +45,39 @@ Napajanje Visoka performansa, punjač, 15 ponavljanja, medijan (`EXP-007` u `res
 
 Po fazama (1 → 4 → 8 niti): top-k 2.55x / 3.27x, ORCA 2.18x / 2.24x.
 
+**Raspored (EXP-008), isti dan, `static` naspram najboljeg:**
+
+| Niti | static | najbolji | dobit | neravnoteža ORCA static → najbolji |
+|---:|---:|---:|---:|---|
+| 4 | 7.04 ms | 6.53 ms (`dynamic,256`) | −7% | 1.16 → 1.03 |
+| 8 | 5.12 ms | 4.97 ms (`dynamic,64`) | −3% (u šumu) | 1.14 → 1.03 |
+
 Glavna zapažanja:
 - Hyperthreading pomaže top-k-u (čeka memoriju), a ORCA-i ne (računska, dijeli FP jedinice).
-- ORCA skalira slabije od očekivanog, moguća neravnoteža sa `static` (provjera u EXP-008).
+- Neravnoteža sa `static` postoji (ORCA ~1.15), `dynamic` je uklanja, ali dobit je samo 3–7%. **Neravnoteža nije glavni razlog** što je ubrzanje ~2.4x, a ne 4x: ostaju memorija/keš, turbo i serijska mreža.
+- Prevelik chunk (`dynamic,256` sa 8 niti) pogoršava ravnotežu: premalo komada po niti.
 - Serijska mreža sa 8 niti čini ~4.5% koraka (Amdahl).
+- Šum između dana je ~10% (isti `static`, 4 niti: 6.43 ms u EXP-007, 7.04 ms u EXP-008); porediti samo mjerenja iz istog pokretanja.
 
 ## Alati
 
-- `crowd_bench --threads N`: broj OpenMP niti; CSV ima kolonu `threads`.
-- `scripts/run_bench.ps1 -Label X -Repeats 15 -Threads 1,2,4,8 [-Map maps\...]`.
+- `crowd_bench --threads N --schedule vrsta[,chunk]`; CSV kolone `threads`, `schedule`, `topk_imb`, `orca_imb`; ispis ima kolone neravnoteže `neur.tk`, `neur.orca`.
+- `scripts/run_bench.ps1 -Label X -Repeats 15 -Threads 4,8 -Schedules static,"dynamic,64" [-N 20000] [-Map maps\...]`.
 - Napomena: libgomp na Windowsu ne podržava afinitet niti (`OMP_PROC_BIND` nema efekta).
+- Napomena: na mapama `Sim` konstruktor serijski gradi jedno Dijkstra polje po cilju (~3 ms po polju), pa benchmark na mapi traje dugo (N = 17475: ~1 min pripreme po ponavljanju). To se ne mjeri, ali usporava eksperimente.
 
 ## Eksperimenti
 
 | EXP | Opis | Stanje |
 |---|---|---|
-| 007 | naivni `parallel for` faza 2 i 3, `static` | ✅ urađeno (disk izmjeren na High performance; mapa još nije mjerena) |
-| 008 | `static` / `dynamic` / `guided` × chunk 16/64/256, vrijeme po niti, disk i mapa | ⬜ sljedeće |
-| 009 | spajanje faza 2 i 3 u jednu petlju (lokalne liste susjeda) | ⬜ |
+| 007 | naivni `parallel for` faza 2 i 3, `static` | ✅ disk urađen; mapa: samo 1 nit (`EXP-007-map`, prekinuto) |
+| 008 | `static` / `dynamic` / `guided` × chunk 16/64/256, neravnoteža niti | ✅ disk urađen, usvojen `dynamic,64`; mapa nije mjerena |
+| 009 | spajanje faza 2 i 3 u jednu petlju (lokalne liste susjeda) | ⬜ sljedeće |
 | 010 | bafer ORCA linija po niti umjesto po agentu | ⬜ |
 | 011 | prostorno sortiranje agenata po ćeliji (lokalnost) | ⬜ |
 | 012 | paralelna gradnja mreže | ⬜ |
+
+## Otvoreno
+
+- [ ] EXP-007/008 na mapi (sporo zbog serijske izgradnje navigacijskih polja; možda prvo ubrzati tu pripremu).
+- [ ] `CROWD_DIAG` brojači thread-safe.
