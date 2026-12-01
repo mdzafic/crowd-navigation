@@ -47,20 +47,28 @@ namespace
         int kind;
 #endif
         int chunk;
+        bool fused;         // EXP-009: faze 2 i 3 spojene ili odvojene
     };
 
+    // Referenca: 1 nit, odvojene faze (= serijski algoritam iz EXP-006).
 #ifdef _OPENMP
     const Config configs[] = {
-        { 1, "static",     omp_sched_static,  0 },   // referenca
-        { 2, "static",     omp_sched_static,  0 },
-        { 4, "static",     omp_sched_static,  0 },
-        { 8, "static",     omp_sched_static,  0 },
-        { 4, "dynamic,16", omp_sched_dynamic, 16 },
-        { 8, "dynamic,1",  omp_sched_dynamic, 1 },
-        { 4, "guided,64",  omp_sched_guided,  64 },
+        { 1, "static",     omp_sched_static,  0,  false },   // referenca
+        { 2, "static",     omp_sched_static,  0,  false },
+        { 4, "static",     omp_sched_static,  0,  false },
+        { 8, "static",     omp_sched_static,  0,  false },
+        { 4, "dynamic,16", omp_sched_dynamic, 16, false },
+        { 8, "dynamic,1",  omp_sched_dynamic, 1,  false },
+        { 4, "guided,64",  omp_sched_guided,  64, false },
+        { 1, "static",     omp_sched_static,  0,  true },
+        { 4, "dynamic,64", omp_sched_dynamic, 64, true },
+        { 8, "dynamic,1",  omp_sched_dynamic, 1,  true },
     };
 #else
-    const Config configs[] = { { 1, "serijski", 0, 0 } };
+    const Config configs[] = {
+        { 1, "serijski", 0, 0, false },
+        { 1, "serijski", 0, 0, true },
+    };
 #endif
 
     // Hash cijele putanje: stanje i susjedi nakon svakog koraka.
@@ -74,6 +82,7 @@ namespace
         (void)cfg;
 #endif
         Sim sim = map ? Sim(sc.agents, sc.world, p, map) : Sim(sc.agents, sc.world, p);
+        sim.set_fused(cfg.fused);
         const std::size_t n = sc.agents.size();
         std::uint64_t h = 1469598103934665603ull;
         for (int s = 0; s < steps; ++s)
@@ -106,8 +115,9 @@ namespace
             if (first) { ref = h; first = false; }
             const bool same = (h == ref);
             ok = ok && same;
-            std::printf("%-20s N=%-6zu niti=%d %-11s hash=%016llx  %s\n", name,
+            std::printf("%-20s N=%-6zu niti=%d %-11s %-8s hash=%016llx  %s\n", name,
                         sc.agents.size(), cfg.threads, cfg.name,
+                        cfg.fused ? "spojene" : "odvojene",
                         static_cast<unsigned long long>(h),
                         same ? "OK" : "RAZLICITO od 1 niti!");
         }

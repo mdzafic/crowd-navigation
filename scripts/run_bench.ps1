@@ -16,7 +16,8 @@ param(
     [int[]]$Threads = @(1),
     [string[]]$Schedules = @("dynamic,64"),   # podrazumijevano od EXP-008
     [int]$N = 0,
-    [string]$Map = ""
+    [string]$Map = "",
+    [switch]$Fused      # faze 2 i 3 spojene (EXP-009); bez ovoga odvojene
 )
 $exe = "$PSScriptRoot\..\build\crowd_bench.exe"
 $csv = "$PSScriptRoot\..\results\bench.csv"
@@ -28,6 +29,7 @@ New-Item -ItemType Directory -Force "$PSScriptRoot\..\results" | Out-Null
 foreach ($t in $Threads) {
     foreach ($s in $Schedules) {
         $common = @("--csv", $csv, "--label", $Label, "--threads", $t, "--schedule", $s)
+        if ($Fused) { $common += "--fused" }
         if ($Map -ne "") {
             if ($N -gt 0) {
                 & $exe --map $Map $N $Repeats @common

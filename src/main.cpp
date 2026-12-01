@@ -1,7 +1,9 @@
 // Baseline: mjeri cijeli Sim::step() po fazama (mreza, top-k, ORCA).
 // Opcije: --csv <fajl> (dodaje redove), --label <oznaka eksperimenta>,
 //         --n <N>, --threads <broj OpenMP niti>,
-//         --schedule <static|dynamic|guided>[,chunk]  (npr. dynamic,64)
+//         --schedule <static|dynamic|guided>[,chunk]  (npr. dynamic,64),
+//         --fused  (faze 2 i 3 u jednoj petlji, EXP-009; podrazumijevano
+//                   su odvojene i mjere se posebno)
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -59,6 +61,7 @@ int main(int argc, char** argv)
     std::size_t force_n = 0;
     int threads = 0; // 0 = podrazumijevano (OMP_NUM_THREADS ili sva jezgra)
     std::string schedule_spec; // prazno = dynamic,64 (EXP-008)
+    bool fused = false;        // EXP-009: faze 2 i 3 spojene (--fused)
     std::vector<std::string> a;
     a.push_back(argv[0]);
     for (int i = 1; i < argc; ++i)
@@ -74,6 +77,10 @@ int main(int argc, char** argv)
             threads = std::atoi(argv[++i]);
         else if (s == "--schedule" && i + 1 < argc)
             schedule_spec = argv[++i];
+        else if (s == "--fused")
+            fused = true;
+        else if (s == "--separate")   // staro ime opcije iz EXP-009 mjerenja
+            fused = false;
         else
             a.push_back(s);
     }
@@ -176,14 +183,16 @@ int main(int argc, char** argv)
         if (std::ftell(csv) == 0)
             std::fprintf(csv, "label,scenario,k,warmup,steps,N,repeat,grid_ms,topk_ms,orca_ms,"
                 "total_ms,us_per_agent,avg_neighbors,frac_at_k,reached,threads,"
-                "schedule,topk_imb,orca_imb\n");
+                "schedule,topk_imb,orca_imb,fused\n");
     }
 
     std::printf("label=%s scenarij=%s, k=%zu, zagrijavanje %d koraka, mjereni koraci %d..%d, "
-        "%d ponavljanja (medijana), niti=%d, raspored=%s\n",
+        "%d ponavljanja (medijana), niti=%d, raspored=%s, faze 2+3=%s\n",
         label.c_str(), scen_name.c_str(), Params{}.max_neighbors,
         warmup_steps, warmup_steps + 1, warmup_steps + measure_steps, repeats, threads,
-        schedule.c_str());
+        schedule.c_str(), fused ? "spojene" : "odvojene");
+    if (fused)
+        std::printf("(spojene faze: top-k se ne mjeri odvojeno, kolona ORCA = top-k + ORCA)\n");
     std::printf("%7s %10s %10s %10s %10s %10s %10s %8s %8s %8s %8s\n",
         "N", "mreza ms", "top-k ms", "ORCA ms", "ukupno ms", "min", "max", "us/agent", "avg_nb",
         "neur.tk", "neur.orca");
@@ -200,6 +209,7 @@ int main(int argc, char** argv)
             Sim sim = map_mode
                 ? Sim(sc.agents, sc.world, p, &map)
                 : Sim(sc.agents, sc.world, p);
+            sim.set_fused(fused);
 
             for (int s = 0; s < warmup_steps; ++s) sim.step();
 
@@ -231,11 +241,11 @@ int main(int argc, char** argv)
             avgnb.push_back(nb);
 
             if (csv)
-                std::fprintf(csv, "%s,%s,%zu,%d,%d,%zu,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.4f,%zu,%d,%s,%.4f,%.4f\n",
+                std::fprintf(csv, "%s,%s,%zu,%d,%d,%zu,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.4f,%zu,%d,%s,%.4f,%.4f,%d\n",
                     label.c_str(), scen_name.c_str(), p.max_neighbors, warmup_steps,
                     measure_steps, n, r, gm, tm, om, gm + tm + om,
                     (gm + tm + om) * 1000.0 / static_cast<double>(n), nb, fk, sim.reached(), threads,
-                    schedule.c_str(), tim, oim);
+                    schedule.c_str(), tim, oim, fused ? 1 : 0);
         }
         const double tot = median(total);
         std::printf("%7zu %10.3f %10.3f %10.3f %10.3f %10.3f %10.3f %8.3f %8.2f %8.3f %8.3f\n",

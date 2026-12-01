@@ -22,6 +22,8 @@ namespace crowd
         // Neravnoteza opterecenja niti u fazi: max / prosjek vremena rada
         // (1.0 = sve niti radile jednako dugo; 1.5 = najsporija 50% iznad prosjeka).
         double topk_imb = 1, orca_imb = 1;
+        // EXP-009: faze 2 i 3 spojene -> topk_ms = 0, orca_ms = obje faze.
+        bool fused = false;
     };
 
     // Vrijeme rada jedne niti u fazama 2 i 3 (s). Poravnato na cache liniju
@@ -51,7 +53,17 @@ namespace crowd
         const NavFields& nav() const noexcept { return nav_; }
         int agent_field(std::size_t i) const noexcept { return agent_field_[i]; }
 
+        // EXP-009: true = faze 2 i 3 u jednoj petlji; false (podrazumijevano) =
+        // odvojene petlje sa barijerom. Spajanje nije dalo mjerljivu dobit
+        // (razlika unutar suma), a odvojene faze se mogu mjeriti posebno.
+        void set_fused(bool f) noexcept { fused_ = f; }
+        bool fused() const noexcept { return fused_; }
+
     private:
+        void update_agent(std::size_t i, const std::int32_t* ids, std::size_t count,
+                          Line* wall_lines, std::size_t line_buffer_stride);
+
+        bool fused_ = false;
         Params p_;
         Agents cur_, next_;                   // dvostruko baferovanje
         Grid grid_;

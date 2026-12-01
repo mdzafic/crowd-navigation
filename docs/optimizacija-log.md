@@ -347,3 +347,43 @@ Manji N (ukupno, 1 → 4 → 8 niti): N = 1000: 0.838 → 0.538 → 0.582 ms; N 
 **Nije urađeno:** isto mjerenje na mapi (`stubovi_mini`), gdje je posao po agentu neravnomjerniji (zidovi). Serijska izgradnja navigacijskih polja u `Sim` konstruktoru traje ~15 s po ponavljanju za N = 4368, pa je mjerenje odloženo.
 
 **Sljedeće:** EXP-009 (spajanje faza 2 i 3) cilja memorijski saobraćaj i barijeru, što je prema ovom rezultatu veći izvor gubitka od neravnoteže.
+
+---
+
+## EXP-009 | 2026-12-01 | OpenMP: spajanje faza 2 i 3 u jednu petlju (NEUTRALAN REZULTAT)
+
+**Verzija koda:** grana `openmp`, baseline poređenja EXP-008 (`fd27d1c`). Izmjene: `src/sim.cpp`, `include/sim.hpp`, `src/main.cpp`, `scripts/run_bench.ps1`, `tests/test_parallel.cpp`.
+
+**Hipoteza:** ORCA za agenta `i` treba samo njegovu listu susjeda i `cur_`, a ne rezultate faze 2 drugih agenata, pa se faze 2 i 3 mogu spojiti u jednu petlju. Očekivana dobit: (1) jedna barijera manje po koraku (niti ne čekaju najsporiju nit usred koraka), (2) lista susjeda se koristi odmah dok je u L1 kešu, (3) udaljenosti susjeda idu u mali bafer po niti umjesto u globalni niz 20000 × 10. Procjena unaprijed: umjerena dobit (3–10%), jer globalne liste (~1.6 MB) ionako staju u L3 (6 MB).
+
+**Promjena:**
+- Tijelo faze 3 izdvojeno u `Sim::update_agent(i, ids, count, wall_lines, stride)`; koriste ga obje varijante.
+- `Sim::set_fused(bool)`: spojena varijanta je jedna `omp for` petlja (`k_nearest` + `update_agent` za istog agenta); odvojena je kao u EXP-008 (dvije petlje + barijera).
+- Liste susjeda (`neighbor_ids_`, `neighbor_counts_`) se i u spojenoj varijanti pišu globalno, jer ih koriste benchmark (`avg_nb`), testovi i vizualizator.
+- U spojenoj varijanti top-k i ORCA se ne mogu mjeriti odvojeno: `topk_ms = 0`, `orca_ms` = obje faze.
+- `crowd_bench --fused`, `run_bench.ps1 -Fused`, CSV kolona `fused` (stari redovi: 0).
+
+**Ispravnost:** `test_parallel` poredi i spojenu varijantu (1 nit `static`, 4 niti `dynamic,64`, 8 niti `dynamic,1`) sa referencom (1 nit, odvojene): svih 30 kombinacija na disku i dvije mape ima isti hash → bit-identično.
+
+**Parametri:** `antipodal_disk`, N = 20000, `dynamic,64`, 15 ponavljanja, medijan; 1, 4 i 8 niti; Visoka performansa + punjač. Varijante mjerene **naizmjenično** (odvojene, spojene) u dva bloka da se izbjegne drift takta. Oznaka `EXP-009` (kolona `fused` razlikuje varijante).
+
+**Rezultati (ukupno ms/korak, medijan po bloku):**
+
+| Niti | odvojene (blok 1 / 2) | spojene (blok 1 / 2) | prosjek odv. | prosjek spoj. | razlika |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 16.25 / 15.36 | 16.27 / 15.59 | 15.80 | 15.93 | +0.8% |
+| 4 | 6.68 / 6.33 | 6.66 / 7.10 | 6.50 | 6.88 | +5.8% |
+| 8 | 5.26 / 5.06 | 5.05 / 5.02 | 5.16 | 5.04 | −2.4% |
+
+Razlika istih konfiguracija između blokova je do ~12% (4 niti spojene: 6.66 → 7.10 ms; max pojedinačnog ponavljanja 12.9 ms), dakle veća od razlike između varijanti.
+
+Usput (odvojene faze, `dynamic,64`, isti dan): ubrzanje 2.43x na 4 niti i **3.06x na 8 niti** u odnosu na 1 nit (EXP-007 sa `static`: 2.35x / 2.75x).
+
+**Zašto nema dobiti:**
+- **Barijera je postala jeftina** nakon EXP-008: sa `dynamic,64` neravnoteža je ~1.01–1.04, pa niti na barijeri između faza čekaju svega ~1–4% vremena faze. Uklanjanje barijere ne može dati više od toga.
+- **Liste susjeda su ionako u kešu:** 20000 × 10 × (4 + 4) B ≈ 1.6 MB staje u L3 (6 MB), pa ponovno čitanje u fazi 3 nije skupo.
+- **Sa 1 niti** (nema barijere) razlika je +0.8%, tj. sama promjena redoslijeda rada ne mijenja ništa.
+
+**Zaključak:** hipoteza nije potvrđena: razlika je unutar šuma (−2.4% do +5.8%). Kao podrazumijevane su **zadržane odvojene faze**, jer omogućavaju mjerenje top-k i ORCA posebno; spojena varijanta ostaje kao opcija (`--fused`) i u testu. Ovo potvrđuje zaključak EXP-008: preostali gubitak u ubrzanju nije u sinhronizaciji niti, nego u samoj memoriji/taktu jezgara.
+
+**Sljedeće:** EXP-010 (bafer ORCA linija po niti) ili EXP-012 (paralelna gradnja mreže, ~5% koraka sa 8 niti).

@@ -2,7 +2,7 @@
 
 Pregled onoga što je urađeno u paralelizaciji i šta slijedi. Detaljna mjerenja su u `optimizacija-log.md`, a plan u `plan-paralelizacija.md`.
 
-**Zadnje ažuriranje:** 2026-11-30 · **Grana:** `openmp` · **Zadnji eksperiment:** EXP-008
+**Zadnje ažuriranje:** 2026-12-01 · **Grana:** `openmp` · **Zadnji eksperiment:** EXP-009
 
 ## Stanje po fazama koraka (`Sim::step`, `src/sim.cpp`)
 
@@ -17,6 +17,8 @@ Faze 2 i 3 su u **jednoj** `#pragma omp parallel` regiji (niti se ne stvaraju dv
 
 **Raspored:** `schedule(runtime)`, bira se sa `crowd_bench --schedule`. Podrazumijevano je **`dynamic,64`** (rezultat EXP-008) u benchmarku, vizualizatoru i skripti.
 
+**Spojene faze (EXP-009):** postoji i varijanta gdje su faze 2 i 3 jedna petlja bez barijere (`Sim::set_fused(true)`, `crowd_bench --fused`). Nije dala mjerljivu dobit, pa su podrazumijevano faze **odvojene** (mogu se mjeriti posebno). Tijelo faze 3 je u `Sim::update_agent()`.
+
 ## Uklonjeni data race-ovi
 
 | Gdje | Problem | Rješenje | Status |
@@ -28,8 +30,8 @@ Zašto ostatak nije race: agent `i` čita samo `cur_` (ne mijenja se tokom korak
 
 ## Ispravnost
 
-- `tests/test_parallel.cpp` (ctest `parallel_bit_identical`): hash pozicija, brzina i susjeda nakon svakog koraka za 1, 2, 4 i 8 niti sa `static`, te `dynamic,16`, `dynamic,1` i `guided,64`. Disk N = 5000, `stubovi_mini` i `labirint_mini` N = 600.
-- Stanje: ✅ bit-identično za sve brojeve niti i sve rasporede (svih 7 testova prolazi).
+- `tests/test_parallel.cpp` (ctest `parallel_bit_identical`): hash pozicija, brzina i susjeda nakon svakog koraka za 1, 2, 4 i 8 niti sa `static`, te `dynamic,16`, `dynamic,1` i `guided,64`, i spojene faze (1, 4, 8 niti). Disk N = 5000, `stubovi_mini` i `labirint_mini` N = 600.
+- Stanje: ✅ bit-identično za sve brojeve niti, sve rasporede i obje varijante faza (svih 7 testova prolazi).
 
 ## Trenutni rezultati (antipodalni disk, N = 20000)
 
@@ -52,6 +54,10 @@ Po fazama (1 → 4 → 8 niti): top-k 2.55x / 3.27x, ORCA 2.18x / 2.24x.
 | 4 | 7.04 ms | 6.53 ms (`dynamic,256`) | −7% | 1.16 → 1.03 |
 | 8 | 5.12 ms | 4.97 ms (`dynamic,64`) | −3% (u šumu) | 1.14 → 1.03 |
 
+**Trenutna podrazumijevana verzija (`dynamic,64`, odvojene faze; EXP-009, isti dan):** 1 nit 15.80 ms → 4 niti 6.50 ms (**2.43x**) → 8 niti 5.16 ms (**3.06x**).
+
+**Spojene faze (EXP-009):** razlika prema odvojenim −2.4% do +5.8%, unutar šuma. Barijera je nakon EXP-008 jeftina (neravnoteža ~1.01–1.04), a liste susjeda (~1.6 MB) ionako staju u L3.
+
 Glavna zapažanja:
 - Hyperthreading pomaže top-k-u (čeka memoriju), a ORCA-i ne (računska, dijeli FP jedinice).
 - Neravnoteža sa `static` postoji (ORCA ~1.15), `dynamic` je uklanja, ali dobit je samo 3–7%. **Neravnoteža nije glavni razlog** što je ubrzanje ~2.4x, a ne 4x: ostaju memorija/keš, turbo i serijska mreža.
@@ -61,8 +67,8 @@ Glavna zapažanja:
 
 ## Alati
 
-- `crowd_bench --threads N --schedule vrsta[,chunk]`; CSV kolone `threads`, `schedule`, `topk_imb`, `orca_imb`; ispis ima kolone neravnoteže `neur.tk`, `neur.orca`.
-- `scripts/run_bench.ps1 -Label X -Repeats 15 -Threads 4,8 -Schedules static,"dynamic,64" [-N 20000] [-Map maps\...]`.
+- `crowd_bench --threads N --schedule vrsta[,chunk] [--fused]`; CSV kolone `threads`, `schedule`, `topk_imb`, `orca_imb`, `fused`; ispis ima kolone neravnoteže `neur.tk`, `neur.orca`.
+- `scripts/run_bench.ps1 -Label X -Repeats 15 -Threads 4,8 -Schedules static,"dynamic,64" [-N 20000] [-Map maps\...] [-Fused]`.
 - Napomena: libgomp na Windowsu ne podržava afinitet niti (`OMP_PROC_BIND` nema efekta).
 - Napomena: na mapama `Sim` konstruktor serijski gradi jedno Dijkstra polje po cilju (~3 ms po polju), pa benchmark na mapi traje dugo (N = 17475: ~1 min pripreme po ponavljanju). To se ne mjeri, ali usporava eksperimente.
 
@@ -72,7 +78,7 @@ Glavna zapažanja:
 |---|---|---|
 | 007 | naivni `parallel for` faza 2 i 3, `static` | ✅ disk urađen; mapa: samo 1 nit (`EXP-007-map`, prekinuto) |
 | 008 | `static` / `dynamic` / `guided` × chunk 16/64/256, neravnoteža niti | ✅ disk urađen, usvojen `dynamic,64`; mapa nije mjerena |
-| 009 | spajanje faza 2 i 3 u jednu petlju (lokalne liste susjeda) | ⬜ sljedeće |
+| 009 | spajanje faza 2 i 3 u jednu petlju (lokalne liste susjeda) | ✅ urađeno, neutralan rezultat; zadržane odvojene faze, spojene kao opcija `--fused` |
 | 010 | bafer ORCA linija po niti umjesto po agentu | ⬜ |
 | 011 | prostorno sortiranje agenata po ćeliji (lokalnost) | ⬜ |
 | 012 | paralelna gradnja mreže | ⬜ |

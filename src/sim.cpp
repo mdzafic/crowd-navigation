@@ -92,8 +92,6 @@ namespace crowd
             };
 
         const std::size_t n = cur_.size();
-        const float dt = p_.dt;
-        const float vmax = p_.v_max;
 
         const std::size_t line_buffer_stride = static_cast<std::size_t>(
             lineBufferSize(static_cast<int>(p_.max_neighbors +
@@ -104,8 +102,7 @@ namespace crowd
         const auto t1 = clk::now();
 
 
-        // EXP-007: jedna paralelna regija za faze 2 i 3 (niti se ne stvaraju
-        // dvaput po koraku). Faza 1 (mreza) je za sada serijska (<1% vremena).
+        // EXP-007: jedna paralelna regija za faze 2 i 3 (niti se ne stvaraju dvaput po koraku).
         //
         // Zasto nema data race-a:
         //  - svaki agent i pise samo svoje: neighbor_*[i], orca_line_buffers_[i],
@@ -115,14 +112,22 @@ namespace crowd
         //  - zidna ogranicenja su ranije isla u jedan zajednicki bafer clan klase
         //    -> sada svaka nit ima svoj lokalni bafer wall_lines.
         // Zato je rezultat bit-identican serijskom za bilo koji broj niti
-        // (provjerava tests/test_parallel.cpp).
         //
         // EXP-008: raspored je schedule(runtime) -> bira se bez rekompajliranja
         // (omp_set_schedule u crowd_bench --schedule, ili OMP_SCHEDULE).
         // Svaka nit mjeri koliko je radila u svakoj petlji (busy_), pa se
         // racuna neravnoteza max/prosjek. Zato petlje imaju "nowait" +
         // eksplicitnu barijeru: vrijeme se uzima PRIJE cekanja na ostale niti.
+        //
+        // EXP-009: faze 2 i 3 mogu biti SPOJENE u jednu petlju (fused_ = true;
+        // podrazumijevano su odvojene jer spajanje nije dalo mjerljivu dobit).
+        // ORCA za agenta i treba samo SVOJU listu susjeda i
+        // cur_, a ne rezultate faze 2 drugih agenata, pa barijera izmedju faza
+        // nije potrebna. Dobit: jedna barijera manje po koraku, lista susjeda se
+        // koristi odmah dok je u L1 kesu, udaljenosti (d2) idu u mali bafer po
+        // niti umjesto u globalni niz. Rezultat je i dalje bit-identican.
         const float rad = p_.interaction_radius();
+        const std::size_t k = p_.max_neighbors;
         auto t2 = t1;
         if (busy_.size() < static_cast<std::size_t>(max_threads()))
             busy_.resize(static_cast<std::size_t>(max_threads()));
@@ -133,32 +138,81 @@ namespace crowd
         const int tid = thread_id();
         if (tid == 0) team = team_size();
         std::vector<Line> wall_lines(map_ ? map_->segments.size() : 0);
+        ThreadBusy& busy = busy_[static_cast<std::size_t>(tid)];
 
-        // Faza 2: k najblizih (EXP-006: obilazak celija od najblize, prag se
-        // smanjuje na d2 k-tog susjeda, cijele celije se odsijecaju).
-        double w0 = wtime();
-#pragma omp for schedule(runtime) nowait
-        for (std::size_t i = 0; i < n; ++i)
+        if (fused_)
         {
-            neighbor_counts_[i] = grid_.k_nearest(
-                i, rad, p_.max_neighbors,
-                neighbor_ids_.data() + i * p_.max_neighbors,
-                neighbor_distances_.data() + i * p_.max_neighbors);
+            // EXP-009: spojene faze 2 i 3.
+            std::vector<float> d2(k);   // udaljenosti susjeda, samo za ovu nit
+            busy.topk = 0;
+            const double w0 = wtime();
+#pragma omp for schedule(runtime) nowait
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                std::int32_t* ids = neighbor_ids_.data() + i * k;
+                const std::size_t count = grid_.k_nearest(i, rad, k, ids, d2.data());
+                neighbor_counts_[i] = count;
+                update_agent(i, ids, count, wall_lines.data(), line_buffer_stride);
+            }
+            busy.orca = wtime() - w0;
         }
-        busy_[static_cast<std::size_t>(tid)].topk = wtime() - w0;
+        else
+        {
+            // Faza 2: k najblizih (EXP-006: obilazak celija od najblize, prag se
+            // smanjuje na d2 k-tog susjeda, cijele celije se odsijecaju).
+            double w0 = wtime();
+#pragma omp for schedule(runtime) nowait
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                neighbor_counts_[i] = grid_.k_nearest(
+                    i, rad, k,
+                    neighbor_ids_.data() + i * k,
+                    neighbor_distances_.data() + i * k);
+            }
+            busy.topk = wtime() - w0;
 
-        // Sve niti moraju zavrsiti fazu 2 prije faze 3.
+            // Sve niti moraju zavrsiti fazu 2 prije faze 3.
 #pragma omp barrier
 #pragma omp single nowait
-        t2 = clk::now();
+            t2 = clk::now();
 
-        // Faza 3: ORCA + pomak
-        w0 = wtime();
+            // Faza 3: ORCA + pomak
+            w0 = wtime();
 #pragma omp for schedule(runtime) nowait
-        for (std::size_t i = 0; i < n; ++i)
+            for (std::size_t i = 0; i < n; ++i)
+                update_agent(i, neighbor_ids_.data() + i * k, neighbor_counts_[i],
+                             wall_lines.data(), line_buffer_stride);
+            busy.orca = wtime() - w0;
+        }
+
+        } // kraj omp parallel (implicitna barijera)
+
+        const auto t3 = clk::now();
+
+        std::swap(cur_, next_);
+        ++steps_;
+
+        if (times)
         {
-            const std::size_t count = neighbor_counts_[i];
-            const std::int32_t* ids = neighbor_ids_.data() + i * p_.max_neighbors;
+            times->grid_ms = ms(t0, t1);
+            times->topk_ms = fused_ ? 0.0 : ms(t1, t2);
+            times->orca_ms = fused_ ? ms(t1, t3) : ms(t2, t3);
+            times->topk_imb = fused_ ? 1.0 :
+                imbalance(busy_, team, [](const ThreadBusy& b) { return b.topk; });
+            times->orca_imb = imbalance(busy_, team, [](const ThreadBusy& b) { return b.orca; });
+            times->fused = fused_;
+        }
+    }
+
+    // Faza 3 za jednog agenta: preferirana brzina (navigacijsko polje), zidna
+    // i agent-agent ORCA ogranicenja, linearni program, pomak i `blocked`
+    // provjera. Pise samo stanje agenta i (next_[i], cur_.gx/gy[i]).
+    void Sim::update_agent(std::size_t i, const std::int32_t* ids, std::size_t count,
+                           Line* wall_lines, std::size_t line_buffer_stride)
+    {
+        const float dt = p_.dt;
+        const float vmax = p_.v_max;
+        {
             int wallCount = 0;
 
             if (map_)
@@ -225,7 +279,7 @@ namespace crowd
                 const Vec2 velocity = computeNewVelocity(
                     static_cast<int>(i), cur_, ids,
                     static_cast<int>(count),
-                    wall_lines.data(), wallCount,
+                    wall_lines, wallCount,
                     line_buffer, p_);
 
                 vx = velocity.x;
@@ -285,23 +339,6 @@ namespace crowd
             next_.vy[i] = vy;
             next_.gx[i] = map_ ? goal_x_[i] : cur_.gx[i];
             next_.gy[i] = map_ ? goal_y_[i] : cur_.gy[i];
-        }
-        busy_[static_cast<std::size_t>(tid)].orca = wtime() - w0;
-
-        } // kraj omp parallel (implicitna barijera)
-
-        const auto t3 = clk::now();
-
-        std::swap(cur_, next_);
-        ++steps_;
-
-        if (times)
-        {
-            times->grid_ms = ms(t0, t1);
-            times->topk_ms = ms(t1, t2);
-            times->orca_ms = ms(t2, t3);
-            times->topk_imb = imbalance(busy_, team, [](const ThreadBusy& b) { return b.topk; });
-            times->orca_imb = imbalance(busy_, team, [](const ThreadBusy& b) { return b.orca; });
         }
     }
 
