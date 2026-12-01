@@ -2,7 +2,7 @@
 
 Pregled onoga što je urađeno u paralelizaciji i šta slijedi. Detaljna mjerenja su u `optimizacija-log.md`, a plan u `plan-paralelizacija.md`.
 
-**Zadnje ažuriranje:** 2026-12-01 · **Grana:** `openmp` · **Zadnji eksperiment:** EXP-009
+**Zadnje ažuriranje:** 2026-12-01 · **Grana:** `openmp` · **Zadnji eksperiment:** EXP-013 (navigacijska polja; EXP-010..012 još nisu urađeni)
 
 ## Stanje po fazama koraka (`Sim::step`, `src/sim.cpp`)
 
@@ -12,6 +12,8 @@ Pregled onoga što je urađeno u paralelizaciji i šta slijedi. Detaljna mjerenj
 | 2. Top-k (`Grid::k_nearest`) | ~65% | ✅ paralelna | `#pragma omp for schedule(runtime)` po agentima |
 | 3. ORCA + pomak | ~34% | ✅ paralelna | `#pragma omp for schedule(runtime)` po agentima, bafer zidova po niti |
 | 4. Zamjena `cur_` ↔ `next_` | ~0% | — serijska | nema potrebe |
+
+**Van koraka (samo na mapi):** izgradnja navigacijskih polja u `Sim` konstruktoru (`NavFields::build`, `src/navfield.cpp`) je ✅ paralelna od EXP-013: polja su grupisana po blokovima 16×16 (broj polja ne zavisi od N), globalna i lokalna polja se grade u `#pragma omp for schedule(dynamic)`, bafer cijena po niti. `raskrsnica`, N = 10000: 5.65 s (1 nit) → 1.95 s (8 niti), memorija 39 MB (ranije ~22 GB).
 
 Faze 2 i 3 su u **jednoj** `#pragma omp parallel` regiji (niti se ne stvaraju dvaput po koraku). Petlje su `nowait`, a između faza je eksplicitna `#pragma omp barrier` (da bi svaka nit mogla izmjeriti svoje vrijeme rada prije čekanja).
 
@@ -70,7 +72,7 @@ Glavna zapažanja:
 - `crowd_bench --threads N --schedule vrsta[,chunk] [--fused]`; CSV kolone `threads`, `schedule`, `topk_imb`, `orca_imb`, `fused`; ispis ima kolone neravnoteže `neur.tk`, `neur.orca`.
 - `scripts/run_bench.ps1 -Label X -Repeats 15 -Threads 4,8 -Schedules static,"dynamic,64" [-N 20000] [-Map maps\...] [-Fused]`.
 - Napomena: libgomp na Windowsu ne podržava afinitet niti (`OMP_PROC_BIND` nema efekta).
-- Napomena: na mapama `Sim` konstruktor serijski gradi jedno Dijkstra polje po cilju (~3 ms po polju), pa benchmark na mapi traje dugo (N = 17475: ~1 min pripreme po ponavljanju). To se ne mjeri, ali usporava eksperimente.
+- Napomena: priprema na mapi više nije usko grlo (EXP-013): `stubovi_mini`, N = 17475: ~1 min → ~1 s po ponavljanju (8 niti).
 
 ## Eksperimenti
 
@@ -82,8 +84,10 @@ Glavna zapažanja:
 | 010 | bafer ORCA linija po niti umjesto po agentu | ⬜ |
 | 011 | prostorno sortiranje agenata po ćeliji (lokalnost) | ⬜ |
 | 012 | paralelna gradnja mreže | ⬜ |
+| 013 | navigacijska polja po blokovima ciljeva + paralelna izgradnja; HUD preko mreže | ✅ urađeno; putevi na mapi do ~2% duži, step-vrijeme na mapi treba izmjeriti po protokolu |
 
 ## Otvoreno
 
-- [ ] EXP-007/008 na mapi (sporo zbog serijske izgradnje navigacijskih polja; možda prvo ubrzati tu pripremu).
+- [ ] EXP-007/008 na mapi (priprema ubrzana u EXP-013, sada izvodljivo).
+- [ ] `test_parallel`: N na mapama vratiti sa 600 na 1500.
 - [ ] `CROWD_DIAG` brojači thread-safe.

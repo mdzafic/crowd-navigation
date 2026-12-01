@@ -387,3 +387,64 @@ Usput (odvojene faze, `dynamic,64`, isti dan): ubrzanje 2.43x na 4 niti i **3.06
 **Zaključak:** hipoteza nije potvrđena: razlika je unutar šuma (−2.4% do +5.8%). Kao podrazumijevane su **zadržane odvojene faze**, jer omogućavaju mjerenje top-k i ORCA posebno; spojena varijanta ostaje kao opcija (`--fused`) i u testu. Ovo potvrđuje zaključak EXP-008: preostali gubitak u ubrzanju nije u sinhronizaciji niti, nego u samoj memoriji/taktu jezgara.
 
 **Sljedeće:** EXP-010 (bafer ORCA linija po niti) ili EXP-012 (paralelna gradnja mreže, ~5% koraka sa 8 niti).
+
+---
+
+## EXP-013 | 2026-12-01 | Navigacijska polja grupisana po blokovima ciljeva + paralelna izgradnja; HUD preko mreže
+
+(Brojevi EXP-010 do EXP-012 su rezervisani u `plan-paralelizacija.md`.)
+
+**Verzija koda:** grana `openmp`, baseline EXP-009 (`e8c1113`). Izmjene: `include/navfield.hpp`, `src/navfield.cpp` (prepisano), `src/sim.cpp` (`update_agent` koristi `NavFields::steer`), `include/metrics.hpp` + `src/metrics.cpp` (`pairStats`), `src/viz_main.cpp` (HUD, strelice polja), novi `tests/test_navfield.cpp` (ctest `navfield_blocks`).
+
+**Problem:** `NavFields::build` je pravio jedno polje (Dijkstra preko cijele mape + tri `float` niza veličine mape) za **svaku jedinstvenu ciljnu ćeliju**. Nasumični ciljevi skoro nikad ne dijele ćeliju, pa je broj polja ≈ N:
+
+| Mapa | ćelija | memorija po polju | N = 1000 | N = 10000 |
+|---|---:|---:|---|---|
+| `*_mini` (200×100) | 20 000 | 0.24 MB | ~240 MB, ~3.4 s | — |
+| `raskrsnica` (600×300) | 180 000 | 2.2 MB | ~2.2 GB, ~15 s | **~22 GB**, ~150 s (procjena) |
+
+Vizualizator sa N = 10000 na `raskrsnica` je zato prestajao reagovati (swap), a benchmark na mapi je imao ~15–18 s pripreme po ponavljanju (`stubovi_mini`, N = 4368; vidi EXP-008 „Nije urađeno“). Dodatno je HUD vizualizatora svaki frame računao `overlapCount` i `minPairDistance` brute force, O(N²) (~10⁸ parova za N = 10000).
+
+**Promjena (dvije razine polja):**
+- Mapa je podijeljena na blokove 16×16 ćelija (`NavFields::BLOCK`). Slobodne ćelije bloka povezane **unutar** bloka čine *komponentu* (tanak zid može presjeći blok na više komponenti).
+- **Globalno polje po komponenti** koja sadrži neki cilj: Dijkstra sa svim ćelijama komponente kao izvorima (cijena 0). Vodi agenta do komponente; dijele ga svi agenti čiji je cilj u njoj. Broj polja zavisi od mape, ne od N (najviše ≈ broj blokova).
+- **Lokalno polje po ciljnoj ćeliji**: Dijkstra samo po ćelijama komponente (≤ 256). Unutar komponente vodi tačno do cilja, pa agent ne zapinje za zid koji se završava usred bloka. U ciljnoj ćeliji agent ide pravo na cilj (kao ranije).
+- Smjer se čuva kao `int8` (×127) i samo za slobodne ćelije (zid/nedostižno = −128). Bilinearno izglađivanje i penalizacija blizu zida su isti kao ranije.
+- **Izgradnja je paralelna** (OpenMP): globalna i lokalna polja su nezavisna, svako se piše u svoj element, `schedule(dynamic,1)` / `(dynamic,16)`, bafer cijena po niti. Rezultat ne zavisi od broja niti.
+- HUD: novi `pairStats` (uniformna mreža, O(N)) umjesto `overlapCount` + `minPairDistance`. Brute force verzije su ostale (testovi ih koriste kao referencu).
+
+**Ispravnost:**
+- `test_navfield`: kinematička tačka (bez ORCA-e) prati `steer` od nasumičnog starta do cilja: 3400 putanja na `labirint_mini`, `stubovi_mini`, `raskrsnica_mini` i sintetičkoj mapi sa zidom koji se završava usred bloka (start i cilj u istoj komponenti, pravac između njih siječe zid) → 0 neuspjelih. `pairStats` = brute force za N ∈ {0, 1, 2, 50, 3000} i tri gustine.
+- `test_parallel` (bit-identičnost 1/2/4/8 niti, svi rasporedi, spojene faze) i dalje prolazi; svih 8 testova prolazi.
+- Putanje na mapama **nisu** iste kao prije (agent prati polje bloka, ne polje svoje ćelije), pa raniji rezultati na mapama nisu direktno uporedivi. Mjerenja na disku (EXP-001..009) ovo ne dira.
+
+**Rezultati: priprema (`Sim` konstruktor)** (Uravnoteženo napajanje, jedno pokretanje; staro = `e8c1113`):
+
+| Mapa, N | staro | novo, 1 nit | novo, 8 niti | polja staro → novo | memorija staro → novo |
+|---|---:|---:|---:|---:|---:|
+| `stubovi_mini`, 1000 | 3.4 s | — | 0.14 s | ~1000 → 90 | ~240 MB → 3.5 MB |
+| `stubovi_mini`, 4368 | 18.0 s | 1.41 s | 0.46 s | ~4368 → 91 | ~1.05 GB → 5.1 MB |
+| `stubovi_mini`, 17475 | ~1 min (EXP-008) | 2.58 s | 1.06 s | ~17475 → 91 | ~4.2 GB → 11.1 MB |
+| `raskrsnica`, 300 | 4.4 s | — | 0.88 s | ~300 → 182 | ~660 MB → 23 MB |
+| `raskrsnica`, 10000 | ~150 s / ~22 GB (procjena, nije pokretano) | 5.65 s | 1.95 s | ~10000 → 274 | ~22 GB → 39 MB |
+
+Kod `raskrsnica` sa N = 10000: 1 → 4 → 8 niti = 5.65 → 2.88 → 1.95 s (2.9x na 8 niti).
+
+**Rezultati: ponašanje agenata** (prosječan korak dolaska na cilj, 10000 koraka max; `arrive` program u scratch-u):
+
+| Mapa | N | seed | staro | novo (blok 16) | blok 8 |
+|---|---:|---:|---:|---:|---:|
+| `labirint_mini` | 100 | 1 / 2 / 3 | 924 / 936 / 977 | 927 / 939 / 981 | 926 / 938 / 979 |
+| `lkoridor_mini` | 100 | 1 / 2 / 3 | 313 / 312 / 311 | 318 / 318 / 314 | 315 / 315 / 313 |
+| `labirint_mini` | 1000 | 1 / 2 | 1079 / 1446 | 1274 / 1603 | 1281 / 1442 |
+| `stubovi_mini` | 1000 | 1 / 2 | 329 / 326 | 336 / 332 | — |
+
+- Bez gužve (N = 100) put je duži za **0.3–2%**: globalno polje vodi do *najbliže* ćelije ciljnog bloka, a ne do samog cilja. Blok 8 smanjuje to na 0.1–1%, ali daje ~4x više polja; zadržan blok 16.
+- Sa N = 1000 u lavirintu razlika je veća (+11–18%) ali nedosljedna (blok 8, seed 2 = staro), dakle dominira haotičnost gužve u uskim hodnicima, ne dužina puta. Na `stubovi_mini` +2%.
+- Broj agenata koji nikad ne stignu (N = 1000, seed 1–3, `labirint_mini` / `raskrsnica_mini` / `stubovi_mini`, 10000 koraka): staro 2 od 9 pokretanja sa 998/1000 (oba `raskrsnica_mini`), novo 3 od 9 sa 999/1000, 999/1000 i 998/1000. U svim pregledanim slučajevima agent stoji ~3 jedinice od cilja, a ispred njega, uz zid, stoji agent koji je već na svom cilju: ORCA mrtva tačka (željena brzina vodi pravo kroz stacionarnog agenta), ne greška polja (smjer polja pokazuje tačno ka cilju). Javlja se i u staroj verziji; koji agent zapne zavisi od putanja.
+
+**Rezultati: vrijeme koraka.** Samo traženje smjera (mikrobenchmark, 4368 agenata, `stubovi_mini`): staro `NavField::sample` 125–300 ns/agent, novo `NavFields::steer` **54–77 ns/agent** (polja su mala i ostaju u kešu). To je ~0.2 ms po koraku naspram koraka od 10–40 ms, dakle zanemarivo. Cijeli korak (`crowd_bench --map stubovi_mini 4368`, 4 niti, 4 naizmjenična bloka po 5 ponavljanja): staro 13.2 / 12.7 / 11.3 / 10.0 ms, novo 18.6 / 12.8 / 15.4 / 11.8 ms; sa 1 niti staro 41.7 / 39.1, novo 38.5 / 48.6 ms. Razlika je unutar šuma (ista konfiguracija varira do ~30%) i dolazi iz faze ORCA (zidna ograničenja zavise od putanja), ne iz navigacije. **Treba ponoviti po protokolu** (Visoka performansa + punjač, 15 ponavljanja) prije poređenja na mapi.
+
+**Zaključak:** memorija polja više ne raste sa N (22 GB → 39 MB za N = 10000 na `raskrsnica`), priprema je 10–40x brža, a uz to je i paralelizovana. Vizualizator sa 10000 agenata više ne zaglavljuje. Cijena: putevi su do ~2% duži bez gužve. Benchmark i eksperimenti na mapama (EXP-007/008 na mapi) sada su izvodljivi.
+
+**Sljedeće:** EXP-007/008 na mapi (`-Map maps\stubovi_mini.txt`); u `test_parallel` se N na mapama može vratiti sa 600 na 1500. Van paralelizacije: ORCA mrtva tačka sa agentom koji stoji na cilju (npr. mali bočni pomak željene brzine kad je agent dugo blokiran).

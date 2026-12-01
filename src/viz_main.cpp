@@ -3,7 +3,11 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstdio>
+#include <atomic>
+#include <memory>
+#include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 #include "map.hpp"
 #include "metrics.hpp"
@@ -34,6 +38,40 @@ static Scenario make_head_on(const Params& p, float y_offset)
     sc.agents.vx[0] = p.v_max;  sc.agents.vy[0] = 0.f;
     sc.agents.vx[1] = -p.v_max; sc.agents.vy[1] = 0.f;
     return sc;
+}
+
+// Ikona prozora (naslovna traka + taskbar), crta se u kodu da ne treba fajl:
+// tamni krug, nekoliko agenata (cijan) s tragom koji idu prema cilju (crvena meta).
+static void set_app_icon()
+{
+    constexpr int S = 64;
+    Image img = GenImageColor(S, S, BLANK);
+    const Color bg     = {24, 28, 44, 255};
+    const Color rim    = {70, 110, 200, 255};
+    const Color agent  = {80, 220, 235, 255};
+    const Color trail  = {80, 220, 235, 110};
+    const Color target = {235, 70, 70, 255};
+
+    ImageDrawCircle(&img, S / 2, S / 2, 31, rim);
+    ImageDrawCircle(&img, S / 2, S / 2, 28, bg);
+
+    // meta (cilj)
+    ImageDrawCircle(&img, 45, 32, 10, target);
+    ImageDrawCircle(&img, 45, 32, 7, bg);
+    ImageDrawCircle(&img, 45, 32, 4, target);
+
+    // agenti s tragovima, konvergiraju prema meti
+    struct A { int x, y, dx, dy; };
+    const A agents[] = {{24, 21, -4, -2}, {19, 32, -4, 0}, {24, 43, -4, 2}};
+    for (const A& a : agents)
+    {
+        ImageDrawCircle(&img, a.x + 2 * a.dx, a.y + 2 * a.dy, 2, trail);
+        ImageDrawCircle(&img, a.x + a.dx, a.y + a.dy, 2, trail);
+        ImageDrawCircle(&img, a.x, a.y, 4, agent);
+    }
+
+    SetWindowIcon(img);
+    UnloadImage(img);
 }
 
 int main(int argc, char** argv)
@@ -77,7 +115,21 @@ int main(int argc, char** argv)
 
     // prozor promjenjive velicine, odmah maksimiziran; F11 = fullscreen bez okvira
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
-    InitWindow(1280, 800, "crowd_viz");
+    std::string title = "Simulacija navigacije gomile";
+    if (show_map)
+    {
+        // ime mape bez putanje i ekstenzije, npr. "maps/raskrsnica.txt" -> "raskrsnica"
+        std::string name = argv[2];
+        const std::size_t slash = name.find_last_of("/\\");
+        if (slash != std::string::npos) name = name.substr(slash + 1);
+        const std::size_t dot = name.find_last_of('.');
+        if (dot != std::string::npos && dot > 0) name = name.substr(0, dot);
+        title += (map_mode ? " \xE2\x80\x94 mapa: " : " \xE2\x80\x94 ") + name;
+    }
+    else if (head_on) title += " \xE2\x80\x94 sudar 2 agenta";
+    else title += " \xE2\x80\x94 antipodalni disk";
+    InitWindow(1280, 800, title.c_str());
+    set_app_icon();
     MaximizeWindow();
     SetTargetFPS(60);
 
@@ -179,25 +231,78 @@ int main(int argc, char** argv)
         ok &= read_box(first + 3, r.y1);
         return ok;
     };
-    // procitaj polja, nasumicno razbacaj startove/ciljeve i resetuj simulaciju
-    auto regenerate = [&]() {
-        Region rs{}, rg{};
-        float nf = 0.f;
-        bool ok = read_box(0, nf) && nf >= 1.f;
-        box_bad[0] = !ok;
-        ok &= read_region(1, rs);
-        ok &= read_region(5, rg);
-        if (!ok) { panel_msg = "Neispravna vrijednost\n(crveno polje)"; return; }
+    // Priprema simulacije (raspored agenata + navigacijska polja) traje i do
+    // nekoliko sekundi za velike N, pa ide u pozadinski thread: prozor se i
+    // dalje crta i prikazuje traku napretka. Thread cita samo p, mp (mapa se ne
+    // mijenja) i svoje kopije; rezultat preuzima glavni thread kad je done.
+    struct GenJob
+    {
+        std::thread th;
+        std::atomic<bool> done{false};
+        std::atomic<int> stage{0};        // 0 = raspored agenata, 1 = navigacijska polja
+        NavProgress prog;
+        std::optional<Scenario> sc;
+        std::optional<Sim> sim;
+        bool regen = true;                // false = reset (R) postojeceg rasporeda
+        std::size_t want = 0;
+        std::uint64_t seed = 0;
+        double t0 = 0.0;
+    };
+    std::unique_ptr<GenJob> job;
+    std::string done_msg;                 // "Gotovo za x s", prikazuje se kratko nakon pripreme
+    double done_at = -100.0;
 
-        const std::size_t want = static_cast<std::size_t>(nf);
-        Scenario ns = make_region_scenario(want, p, rs, rg, mp, gen_seed++);
-        if (ns.agents.size() == 0) { panel_msg = "Nema slobodnog mjesta\nu oblasti"; return; }
-        panel_msg = ns.agents.size() < want
-            ? TextFormat("Postavljeno %zu/%zu\n(nema mjesta za vise)", ns.agents.size(), want)
-            : TextFormat("Postavljeno %zu agenata\nseed %llu", ns.agents.size(),
-                         static_cast<unsigned long long>(gen_seed - 1));
+    auto start_job = [&](bool regen, std::size_t want, Region rs, Region rg) {
+        if (job) return;
+        job = std::make_unique<GenJob>();
+        job->regen = regen;
+        job->want = regen ? want : sc.agents.size();
+        job->seed = regen ? gen_seed++ : 0;
+        job->t0 = GetTime();
+        paused = true;
+        GenJob* j = job.get();
+        Scenario base = regen ? Scenario{} : sc;
+        job->th = std::thread([j, regen, want, rs, rg, p, mp, base = std::move(base)]() mutable {
+            Scenario ns = regen ? make_region_scenario(want, p, rs, rg, mp, j->seed)
+                                : std::move(base);
+            j->stage = 1;
+            if (ns.agents.size() > 0)
+                j->sim.emplace(ns.agents, ns.world, p, mp, &j->prog);
+            j->sc.emplace(std::move(ns));
+            j->done.store(true, std::memory_order_release);
+        });
+    };
+
+    // udio zavrsene pripreme 0..1, ili -1 kad napredak nije poznat
+    // (raspored agenata / scenarij bez mape)
+    auto prep_fraction = [&]() -> float {
+        if (!job || job->stage.load() == 0 || !job->prog.started.load()) return -1.f;
+        const long long tot = job->prog.total.load();
+        if (tot <= 0) return 1.f;
+        return std::clamp(static_cast<float>(job->prog.done.load()) / static_cast<float>(tot), 0.f, 1.f);
+    };
+
+    // glavni thread: preuzmi rezultat zavrsene pripreme
+    auto finish_job = [&]() {
+        job->th.join();
+        const double secs = GetTime() - job->t0;
+        Scenario& ns = *job->sc;
+        if (ns.agents.size() == 0)
+        {
+            panel_msg = "Nema slobodnog mjesta\nu oblasti";
+            job.reset();
+            return;
+        }
+        if (job->regen)
+            panel_msg = ns.agents.size() < job->want
+                ? TextFormat("Postavljeno %zu/%zu\n(nema mjesta za vise)", ns.agents.size(), job->want)
+                : TextFormat("Postavljeno %zu agenata\nseed %llu", ns.agents.size(),
+                             static_cast<unsigned long long>(job->seed));
+        done_msg = TextFormat("Gotovo za %.1f s", secs);
+        done_at = GetTime();
         sc = std::move(ns);
-        sim = Sim(sc.agents, sc.world, p, mp);
+        sim = std::move(*job->sim);
+        job.reset();
         trail.assign(sim.state().size() * TRAIL_LEN, Vector2{});
         paused = true; steps_done = 0; finish_step = -1; trail_count = 0; trail_head = 0;
         record_trail();
@@ -207,6 +312,20 @@ int main(int argc, char** argv)
             min_y = sc.world.min_y; max_y = sc.world.max_y;
             if (!cam_user) cam = fit_camera();
         }
+    };
+
+    // procitaj polja, nasumicno razbacaj startove/ciljeve i resetuj simulaciju
+    auto regenerate = [&]() {
+        if (job) return;   // priprema vec traje
+        Region rs{}, rg{};
+        float nf = 0.f;
+        bool ok = read_box(0, nf) && nf >= 1.f;
+        box_bad[0] = !ok;
+        ok &= read_region(1, rs);
+        ok &= read_region(5, rg);
+        if (!ok) { panel_msg = "Neispravna vrijednost\n(crveno polje)"; return; }
+
+        start_job(true, static_cast<std::size_t>(nf), rs, rg);
     };
 
     // raspored bocne trake (ekranske koordinate)
@@ -238,6 +357,9 @@ int main(int argc, char** argv)
 
     while (!WindowShouldClose())
     {
+        if (job && job->done.load(std::memory_order_acquire)) finish_job();
+        const bool busy = job != nullptr;
+
         // ---- panel: fokus, kucanje, dugme ----
         if (show_panel && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
@@ -307,7 +429,7 @@ int main(int argc, char** argv)
         if (IsKeyPressed(KEY_UP))   steps_per_frame = std::min(steps_per_frame * 2, 64);
         if (IsKeyPressed(KEY_DOWN)) steps_per_frame = std::max(steps_per_frame / 2, 1);
         if (IsKeyPressed(KEY_HOME)) { cam = fit_camera(); cam_user = false; }
-        if (IsKeyPressed(KEY_R))    { sim = Sim(sc.agents, sc.world, p, mp); paused = true; steps_done = 0; finish_step = -1; trail_count = 0; record_trail(); }
+        if (IsKeyPressed(KEY_R))    start_job(false, 0, Region{}, Region{});   // isti raspored, iznova (polja u pozadini)
         if (IsKeyPressed(KEY_T))    show_trails = !show_trails;
         if (IsKeyPressed(KEY_F11))  ToggleBorderlessWindowed();
         }
@@ -336,8 +458,8 @@ int main(int argc, char** argv)
             cam.target.y += before.y - after.y;
         }
 
-        // ---- simulacija; u map modu se ne pokrece ----
-        if (!map_mode)
+        // ---- simulacija; u map modu se ne pokrece, ni dok traje priprema ----
+        if (!map_mode && !busy)
         {
             int steps = !paused ? steps_per_frame : (IsKeyPressed(KEY_RIGHT) ? 1 : 0);
             for (int k = 0; k < steps; ++k)
@@ -379,15 +501,16 @@ int main(int argc, char** argv)
             // strelice navigacijskog polja za cilj agenta 0
             if (map_sim && show_field && a.size() > 0)
             {
-                const NavField& f = sim.nav().at(sim.agent_field(0));
+                const NavFields& nf = sim.nav();
+                const int t0 = sim.agent_field(0);
                 for (int cy = 0; cy < map.h; ++cy)
                     for (int cx = 0; cx < map.w; ++cx)
                     {
-                        const std::size_t i = static_cast<std::size_t>(cy) * map.w + cx;
-                        if (f.cost[i] >= 1e29f) continue;
+                        float dx, dy;
+                        if (!nf.cell_dir(t0, cy * map.w + cx, dx, dy)) continue;
                         const float px = (cx + 0.5f) * map.cell, py = (cy + 0.5f) * map.cell;
-                        DrawLineV({px, py}, {px + f.dirx[i] * 0.4f * map.cell,
-                                             py + f.diry[i] * 0.4f * map.cell}, SKYBLUE);
+                        DrawLineV({px, py}, {px + dx * 0.4f * map.cell,
+                                             py + dy * 0.4f * map.cell}, SKYBLUE);
                     }
             }
         }
@@ -479,7 +602,8 @@ int main(int argc, char** argv)
         // donja traka: [tipka] opis; ukljucene opcije svijetle, iskljucene sive,
         // obicne komande (bez stanja) srednje sive. Prelama se ako ne stane.
         struct KeyItem { const char* key; const char* label; int state; }; // -1 = komanda
-        auto draw_key_bar = [&](const std::vector<KeyItem>& items) {
+        // visina donje trake (prelama se u vise redova ako ne stane)
+        auto key_bar_height = [&](const std::vector<KeyItem>& items) {
             const int fs = 16, pad = 8, gap = 18, line_h = fs + 6;
             int lines = 1, x = pad;
             for (const KeyItem& it : items)
@@ -488,9 +612,13 @@ int main(int argc, char** argv)
                 if (x + wdt > sw - pad && x > pad) { ++lines; x = pad; }
                 x += wdt + gap;
             }
-            const int bar_h = lines * line_h + pad;
+            return lines * line_h + pad;
+        };
+        auto draw_key_bar = [&](const std::vector<KeyItem>& items) {
+            const int fs = 16, pad = 8, gap = 18, line_h = fs + 6;
+            const int bar_h = key_bar_height(items);
             DrawRectangle(0, sh - bar_h, sw, bar_h, bar_bg);
-            x = pad;
+            int x = pad;
             int y = sh - bar_h + pad / 2 + 3;
             for (const KeyItem& it : items)
             {
@@ -517,20 +645,49 @@ int main(int argc, char** argv)
         }
         else
         {
+            const std::vector<KeyItem> key_items = {
+                {"SPACE", "pauza", -1}, {"RIGHT", "korak", -1},
+                {"UP/DOWN", "brzina", -1},
+                {"G", "linije", show_goals ? 1 : 0},
+                {"C", "ciljevi", show_markers ? 1 : 0},
+                {"T", "tragovi", show_trails ? 1 : 0},
+                {"F", "polje", show_field ? 1 : 0},
+                {"L", "zidovi", show_segments ? 1 : 0},
+                {"R", "reset", -1}, {"E", "raspored", show_panel ? 1 : 0},
+                {"RMB", "start obl.", -1}, {"SHIFT+RMB", "cilj obl.", -1},
+                {"HOME", "kamera", -1},
+                {"F11", "fullscreen", -1}, {"tocak", "zoom", -1},
+                {"LMB", "pan", -1}};
+            const int key_bar_h = key_bar_height(key_items);
             const std::size_t reached = goalReachedCount(a, 0.25f);
+            // preklapanja i min udaljenost preko mreze (O(N)); brute force O(N^2)
+            // bi za N = 10000 bio ~10^8 parova po frame-u
+            const float stat_range = 4.f * p.radius;
+            std::size_t overlaps = 0;
+            float min_d = 0.f;
+            pairStats(a, p.radius, stat_range, overlaps, min_d);
+            const char* min_txt = std::isfinite(min_d) ? TextFormat("%.2f", min_d)
+                                : a.size() < 2 ? "-" : TextFormat("> %.1f", stat_range);
             DrawRectangle(0, 0, sw, 58, bar_bg);
             DrawText(TextFormat("t = %.1f s     korak %lld     brzina x%d",
                                 steps_done * p.dt, steps_done, steps_per_frame),
                      10, 8, 20, RAYWHITE);
-            DrawText(TextFormat("N=%zu    na cilju %zu/%zu    preklapanja %zu    min udalj. %.2f    %d FPS",
-                                a.size(), reached, a.size(), overlapCount(a, p.radius),
-                                minPairDistance(a), GetFPS()),
+            DrawText(TextFormat("N=%zu    na cilju %zu/%zu    preklapanja %zu    min udalj. %s    %d FPS",
+                                a.size(), reached, a.size(), overlaps, min_txt, GetFPS()),
                      10, 33, 18, Color{180, 180, 190, 255});
             if (finish_step >= 0)
             {
                 const char* dtxt = TextFormat("SVI NA CILJU za %.1f s", finish_step * p.dt);
                 const int dw = MeasureText(dtxt, 22);
                 DrawText(dtxt, sw - dw - 16, 18, 22, Color{120, 220, 120, 255});
+            }
+            else if (busy)
+            {
+                const char* ptxt = prep_fraction() >= 0.f
+                    ? TextFormat("PRIPREMA %d%%", static_cast<int>(100.f * prep_fraction()))
+                    : "PRIPREMA...";
+                const int pw = MeasureText(ptxt, 24);
+                DrawText(ptxt, sw - pw - 16, 17, 24, Color{120, 170, 255, 255});
             }
             else if (paused)
             {
@@ -586,11 +743,13 @@ int main(int argc, char** argv)
                     }
                 }
 
-                const bool hover = CheckCollisionPointRec(GetMousePosition(), gen_btn);
-                DrawRectangleRec(gen_btn, hover ? Color{70, 110, 200, 255} : Color{50, 80, 160, 255});
-                const char* bt = "Generisi";
+                const bool hover = !busy && CheckCollisionPointRec(GetMousePosition(), gen_btn);
+                DrawRectangleRec(gen_btn, busy ? Color{45, 50, 70, 255}
+                                        : hover ? Color{70, 110, 200, 255} : Color{50, 80, 160, 255});
+                const char* bt = busy ? "Priprema..." : "Generisi";
                 DrawText(bt, static_cast<int>(gen_btn.x + (gen_btn.width - MeasureText(bt, 20)) / 2),
-                         static_cast<int>(gen_btn.y + (gen_btn.height - 20) / 2), 20, RAYWHITE);
+                         static_cast<int>(gen_btn.y + (gen_btn.height - 20) / 2), 20,
+                         busy ? Color{150, 150, 165, 255} : RAYWHITE);
 
                 const bool hover_r = CheckCollisionPointRec(GetMousePosition(), reset_btn);
                 DrawRectangleRec(reset_btn, hover_r ? Color{48, 48, 62, 255} : Color{32, 32, 42, 255});
@@ -624,23 +783,62 @@ int main(int argc, char** argv)
                     leg_y += 22;
                 }
                 DrawText("RMB = desni klik misa\n(drzi i povuci po mapi)", PX, leg_y + 6, 14, dim);
+
+                // ---- traka napretka pripreme, na dnu panela (iznad donje trake tipki) ----
+                const bool show_done = !busy && GetTime() - done_at < 4.0;
+                if (busy || show_done)
+                {
+                    const int bx = PX, bw = SB - 2 * PX, bh = 92;
+                    const int by = sh - key_bar_h - bh - 12;
+                    DrawRectangle(bx, by, bw, bh, Color{22, 24, 34, 255});
+                    DrawRectangleLinesEx({bx * 1.f, by * 1.f, bw * 1.f, bh * 1.f}, 1.f,
+                                         Color{70, 90, 140, 255});
+                    const int ix = bx + 10, iw = bw - 20;
+                    const Rectangle bar = {ix * 1.f, by + 50.f, iw * 1.f, 12.f};
+                    DrawRectangleRec(bar, Color{40, 42, 56, 255});
+                    if (show_done)
+                    {
+                        DrawText("Priprema zavrsena", ix, by + 8, 16, RAYWHITE);
+                        DrawText(TextFormat("N = %zu agenata", sim.state().size()), ix, by + 28, 14, txt);
+                        DrawRectangleRec(bar, Color{90, 200, 120, 255});
+                        DrawText(done_msg.c_str(), ix, by + 70, 14, Color{120, 220, 140, 255});
+                    }
+                    else
+                    {
+                        const float frac = prep_fraction();
+                        const double el = GetTime() - job->t0;
+                        DrawText("Priprema simulacije", ix, by + 8, 16, RAYWHITE);
+                        const bool fields = job->stage.load() == 1 && frac >= 0.f;
+                        const char* what = job->stage.load() == 0
+                            ? TextFormat("Raspored %zu agenata...", job->want)
+                            : fields ? TextFormat("Nav. polja %d/%d", job->prog.fields_done.load(),
+                                                  job->prog.fields_total.load())
+                                     : "Inicijalizacija...";
+                        DrawText(what, ix, by + 28, 14, txt);
+                        if (frac >= 0.f)
+                            DrawRectangle(ix, by + 50, static_cast<int>(iw * frac), 12,
+                                          Color{80, 140, 240, 255});
+                        else
+                        {
+                            // neodredjen napredak: blok koji putuje lijevo-desno
+                            const float t = static_cast<float>(std::fmod(el * 0.8, 2.0));
+                            const float pos = t < 1.f ? t : 2.f - t;
+                            const int seg = iw / 4;
+                            DrawRectangle(ix + static_cast<int>((iw - seg) * pos), by + 50, seg, 12,
+                                          Color{80, 140, 240, 255});
+                        }
+                        DrawText(frac >= 0.f ? TextFormat("%d%%   %.1f s", static_cast<int>(100.f * frac), el)
+                                             : TextFormat("%.1f s", el),
+                                 ix, by + 70, 14, dim);
+                    }
+                }
             }
 
-            draw_key_bar({{"SPACE", "pauza", -1}, {"RIGHT", "korak", -1},
-                          {"UP/DOWN", "brzina", -1},
-                          {"G", "linije", show_goals ? 1 : 0},
-                          {"C", "ciljevi", show_markers ? 1 : 0},
-                          {"T", "tragovi", show_trails ? 1 : 0},
-                          {"F", "polje", show_field ? 1 : 0},
-                          {"L", "zidovi", show_segments ? 1 : 0},
-                          {"R", "reset", -1}, {"E", "raspored", show_panel ? 1 : 0},
-                          {"RMB", "start obl.", -1}, {"SHIFT+RMB", "cilj obl.", -1},
-                          {"HOME", "kamera", -1},
-                          {"F11", "fullscreen", -1}, {"tocak", "zoom", -1},
-                          {"LMB", "pan", -1}});
+            draw_key_bar(key_items);
         }
         EndDrawing();
     }
+    if (job) job->th.join();   // ne gasi program dok pozadinski thread koristi mapu
     CloseWindow();
     return 0;
 }

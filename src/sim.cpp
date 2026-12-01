@@ -70,14 +70,15 @@ namespace crowd
         next_ = cur_;
     }
 
-    Sim::Sim(Agents initial, World world, const Params& p, const Map* map)
+    Sim::Sim(Agents initial, World world, const Params& p, const Map* map,
+             NavProgress* progress)
         : Sim(std::move(initial), world, p)
     {
         if (!map) return;
         map_ = map;
         goal_x_ = cur_.gx;
         goal_y_ = cur_.gy;
-        agent_field_ = nav_.build(*map_, goal_x_, goal_y_, p_.radius);
+        agent_field_ = nav_.build(*map_, goal_x_, goal_y_, p_.radius, progress);
         orca_line_buffers_.resize(cur_.size() *
             static_cast<std::size_t>(lineBufferSize(
                 static_cast<int>(p_.max_neighbors + map_->segments.size()))));
@@ -217,17 +218,12 @@ namespace crowd
 
             if (map_)
             {
-                const float cell = map_->cell;
-                const int cx = static_cast<int>(std::floor(cur_.x[i] / cell));
-                const int cy = static_cast<int>(std::floor(cur_.y[i] / cell));
-
-                const NavField& f = nav_.at(agent_field_[i]);
                 const float look = 3.f * vmax * dt;
 
                 float ox, oy;
 
-                if (cy * map_->w + cx == f.goal_cell ||
-                    !f.sample(cur_.x[i], cur_.y[i], ox, oy))
+                // false: agent je u ciljnoj celiji (ili nema smjera) -> pravo na cilj
+                if (!nav_.steer(agent_field_[i], cur_.x[i], cur_.y[i], ox, oy))
                 {
                     cur_.gx[i] = goal_x_[i];
                     cur_.gy[i] = goal_y_[i];

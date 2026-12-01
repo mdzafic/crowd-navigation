@@ -48,7 +48,9 @@ namespace crowd
         {
             return neighbor_ids_.data() + i * p_.max_neighbors;
         }
-        Sim(Agents initial, World world, const Params& p, const Map* map);  // novi konstruktor
+        // progress (opciono): napredak izgradnje navigacijskih polja, za GUI
+        Sim(Agents initial, World world, const Params& p, const Map* map,
+            NavProgress* progress = nullptr);
 
         const NavFields& nav() const noexcept { return nav_; }
         int agent_field(std::size_t i) const noexcept { return agent_field_[i]; }
