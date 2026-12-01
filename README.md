@@ -19,6 +19,18 @@ Centralna poteškoća za paralelizaciju je **neravnomjerna raspodjela posla**: u
 5. 2D vizualizacija kojom se pokazuje da algoritam radi ispravno.
 6. Mjerenje i analiza: ubrzanje, efikasnost, skaliranje, uticaj gustine agenata.
 
+## Izgled simulacije
+
+2D vizualizacija prikazuje mapu sa zidovima, agente (obojene tačke) i panel za nasumično generisanje rasporeda startova i ciljeva po oblastima.
+
+**Mapa sa pravilnim rasporedom prepreka, N = 10 agenata:**
+
+![Simulacija sa 10 agenata na mapi sa pravilnim rasporedom prepreka](docs/images/image1.png)
+
+**Mapa sa hodnicima, N = 100 agenata:**
+
+![Simulacija sa 100 agenata na mapi sa hodnicima](docs/images/image2.png)
+
 ## Dokumentacija
 
 Folder `docs/` sadrži naučne radove, bilješke i linkove relevantne za projekat.
@@ -86,7 +98,7 @@ Računanje brzine je izdvojeno u zasebnu funkciju, pa se model može zamijeniti 
 | `maps/` | ASCII mape za benchmark po mapi |
 | `scripts/` | pomoćne skripte (`run_bench.ps1` pokreće benchmark i dopisuje rezultate u CSV) |
 | `results/` | rezultati mjerenja (`bench.csv`) |
-| `docs/` | literatura i bilješke |
+| `docs/` | literatura, bilješke i slike |
 | `CMakeLists.txt` | build konfiguracija |
  
 Generisani folderi (`build/`, `build-prof/`, `build-diag/`, `.vs/`) i izlaz alata za profilisanje (Intel VTune) nisu dio repozitorija i nalaze se u `.gitignore`.
@@ -162,28 +174,3 @@ Metrike:
 Ubrzanje paralelne verzije sa mrežom mjeri se u odnosu na **sekvencijalnu verziju sa mrežom**, kako bi se razdvojio doprinos paralelizacije od doprinosa same prostorne strukture.
  
 Mjerenja se ponavljaju više puta (7 ponavljanja), uz zagrijavanje od 20 koraka (mjere se koraci 21 do 120), a uzima se medijan. Mjeri se samo simulacija (bez vizualizacije i učitavanja podataka).
-
-## Pojmovi i skraćenice
-
-| Pojam | Značenje |
-|---|---|
-| Crowd Navigation | Navigacija većeg broja agenata prema ciljevima uz izbjegavanje prepreka i drugih agenata |
-| Agent | Entitet sa pozicijom, brzinom i ciljem |
-| Social Force | Model u kojem kretanje agenta određuju sile privlačenja ka cilju i odbijanja od agenata i zidova |
-| ORCA | Optimal Reciprocal Collision Avoidance, izbjegavanje sudara pomoću linearnih ograničenja u prostoru brzina |
-| Velocity Obstacle (VO) | Skup brzina koje bi dovele do sudara |
-| Uniform Grid | Prostorna mreža jednakih ćelija za traženje susjeda |
-| Counting sort / prefix sum | Algoritmi za gradnju mreže raspoređivanjem agenata po ćelijama |
-| Load imbalance | Neravnomjerna raspodjela posla među nitima |
-| Divergencija warp-a | Niti istog warp-a na GPU-u izvršavaju različite putanje i čekaju jedna drugu |
-| Coalescing | Spajanje pristupa globalnoj memoriji GPU-a u jednu transakciju |
-| Occupancy | Iskorištenost multiprocesora na GPU-u |
-| False sharing | Usporenje kada više niti piše u različite elemente iste cache linije |
-| SoA / AoS | Structure of Arrays / Array of Structures, rasporedi podataka u memoriji |
-| OpenMP | Tehnologija za paralelizaciju pomoću više niti |
-| CUDA | NVIDIA platforma za programiranje GPU-a |
-| SIMD / AVX2 | Obrada više podataka jednom instrukcijom / 256-bitni skup vektorskih instrukcija |
-| Data race | Nesinhronizovan pristup zajedničkim podacima iz više niti |
-| Speedup | Odnos vremena sekvencijalnog i paralelnog izvršavanja |
-| Parallel efficiency | Odnos ubrzanja i broja korištenih niti |
-| Strong / weak scaling | Skaliranje pri konstantnoj / proporcionalno rastućoj veličini problema |
