@@ -27,7 +27,7 @@ Plan za fazu paralelizacije serijske verzije na CPU-u (OpenMP). Vezan je za tren
 | `cur_.gx[i]` se piše u fazi 3 | ORCA za agenta čita samo vlastiti `gx` (`src/orca.cpp`). | Nije race jer je `[i]` samo njegov. Ostaviti komentar zašto. |
 | `neighbor_*`, `orca_line_buffers_` | Indeksirani sa `i`, svaka nit piše svoj dio. | OK, false sharing postoji samo na granicama chunkova i zanemariv je. |
 
-## 3. Plan eksperimenata (nastavak `docs/log.md`)
+## 3. Plan eksperimenata (zapisi u `docs/openmp-log.md`)
 
 ### EXP-007: naivni `parallel for`, `schedule(static)`
 
