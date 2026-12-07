@@ -1,0 +1,98 @@
+[
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -g -fopenmp -o CMakeFiles\\crowd.dir\\src\\scenario.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\scenario.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/scenario.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd.dir/src/scenario.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -g -fopenmp -o CMakeFiles\\crowd.dir\\src\\grid.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\grid.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/grid.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd.dir/src/grid.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -g -fopenmp -o CMakeFiles\\crowd.dir\\src\\metrics.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\metrics.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/metrics.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd.dir/src/metrics.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -g -fopenmp -o CMakeFiles\\crowd.dir\\src\\orca.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\orca.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/orca.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd.dir/src/orca.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -g -fopenmp -o CMakeFiles\\crowd.dir\\src\\sim.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\sim.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/sim.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd.dir/src/sim.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -g -fopenmp -o CMakeFiles\\crowd.dir\\src\\map.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\map.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/map.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd.dir/src/map.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -g -fopenmp -o CMakeFiles\\crowd.dir\\src\\navfield.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\navfield.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/navfield.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd.dir/src/navfield.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DCROWD_BUILD_TYPE=\\\"Release\\\" -DCROWD_COMPILER_ID=\\\"GNU\\\" -DCROWD_COMPILER_VERSION=\\\"16.2.0\\\" -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -g -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\crowd_bench.dir\\src\\main.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\src\\main.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/src/main.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/crowd_bench.dir/src/main.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_grid.dir\\tests\\test_grid.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_grid.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_grid.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_grid.dir/tests/test_grid.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_sim.dir\\tests\\test_sim.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_sim.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_sim.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_sim.dir/tests/test_sim.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_orca.dir\\tests\\test_orca.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_orca.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_orca.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_orca.dir/tests/test_orca.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_validation.dir\\tests\\test_validation.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_validation.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_validation.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_validation.dir/tests/test_validation.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_sim_validation.dir\\tests\\test_sim_validation.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_sim_validation.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_sim_validation.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_sim_validation.dir/tests/test_sim_validation.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_map.dir\\tests\\test_map.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_map.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_map.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_map.dir/tests/test_map.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DCROWD_MAPS_DIR=\\\"C:/Users/Korisnik/Desktop/crowd-navigation/maps\\\" -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_navfield.dir\\tests\\test_navfield.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_navfield.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_navfield.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_navfield.dir/tests/test_navfield.cpp.obj"
+},
+{
+  "directory": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DCROWD_MAPS_DIR=\\\"C:/Users/Korisnik/Desktop/crowd-navigation/maps\\\" -IC:/Users/Korisnik/Desktop/crowd-navigation/include -O3 -DNDEBUG -std=c++23 -Wall -Wextra -Wpedantic -O3 -march=native -fopenmp -o CMakeFiles\\test_parallel.dir\\tests\\test_parallel.cpp.obj -c C:\\Users\\Korisnik\\Desktop\\crowd-navigation\\tests\\test_parallel.cpp",
+  "file": "C:/Users/Korisnik/Desktop/crowd-navigation/tests/test_parallel.cpp",
+  "output": "C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-omp/CMakeFiles/test_parallel.dir/tests/test_parallel.cpp.obj"
+}
+]

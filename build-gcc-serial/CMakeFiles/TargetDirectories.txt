@@ -1,0 +1,13 @@
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/crowd.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/crowd_bench.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_grid.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_sim.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_orca.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_validation.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_sim_validation.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_map.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_navfield.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test_parallel.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/test.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/edit_cache.dir
+C:/Users/Korisnik/Desktop/crowd-navigation/build-gcc-serial/CMakeFiles/rebuild_cache.dir

@@ -2,3 +2,11 @@ build/
 .vs/
 build-prof/
 build-diag/
+
+# OpenMP mjerenja – lokalni podaci
+openmp_mjerenja/r_memory-access/data.0/
+openmp_mjerenja/r_uarch-exploration/data.0/
+
+openmp_mjerenja/r_threading/sqlite-db/
+openmp_mjerenja/r_memory-access/sqlite-db/
+openmp_mjerenja/r_uarch-exploration/sqlite-db/

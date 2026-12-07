@@ -19,17 +19,16 @@ namespace
     inline int thread_id() { return omp_get_thread_num(); }
     inline int team_size() { return omp_get_num_threads(); }
     inline int max_threads() { return omp_get_max_threads(); }
-    inline double wtime() { return omp_get_wtime(); }
 #else
     inline int thread_id() { return 0; }
     inline int team_size() { return 1; }
     inline int max_threads() { return 1; }
+#endif
     inline double wtime()
     {
         return std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
     }
-#endif
 
     struct ThreadTimeStats
     {
