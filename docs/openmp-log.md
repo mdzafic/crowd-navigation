@@ -423,6 +423,25 @@ Kod `raskrsnica` sa N = 10000: 1 → 4 → 8 niti = 5.65 → 2.88 → 1.95 s (2.
 
 **Zaključak:** memorija polja više ne raste sa N (22 GB → 39 MB za N = 10000 na `raskrsnica`), priprema je 10–40x brža, a uz to je i paralelizovana. Vizualizator sa 10000 agenata više ne zaglavljuje. Cijena: putevi su do ~2% duži bez gužve. Benchmark i eksperimenti na mapama (EXP-007/008 na mapi) sada su izvodljivi.
 
+### EXP-013 — nova referenca na Intel Core i5-13500H
+
+Mjerenje vremena pripreme i simulacionog koraka ponovljeno je na `13th Gen Intel(R) Core(TM) i5-13500H` (12 fizičkih jezgara / 16 logičkih procesora), GNU 16.2.0, Release, `-O3 -march=native`, OpenMP uključen. Korišteni su `stubovi_mini.txt`, `dynamic:64`, 15 mjerenih ponavljanja nakon odbacivanja prvog punog prolaza, 20 zagrijavajućih i 100 mjerenih koraka. `parallel_grid_build=0`; izgradnja navigacijskih polja ostaje dio inicijalizacije `Sim` i bilježi se u `sim_init_ms`.
+
+| N | Niti | `sim_init_ms` medijan | ukupno ms/korak medijan | min–max ms/korak |
+|---:|---:|---:|---:|---:|
+| 4.368 | 1 | 395.308 | 15.648 | 15.542–15.785 |
+| 4.368 | 4 | 107.086 | 4.158 | 4.103–4.321 |
+| 4.368 | 8 | 74.322 | 3.171 | 3.119–3.226 |
+| 4.368 | 12 | 61.426 | 2.637 | 2.596–2.883 |
+| 17.475 | 1 | 832.632 | 58.591 | 58.100–58.881 |
+| 17.475 | 4 | 238.678 | 16.331 | 15.415–16.966 |
+| 17.475 | 8 | 161.542 | 12.405 | 12.257–12.500 |
+| 17.475 | 12 | 130.758 | 10.135 | 10.086–10.256 |
+
+Za `N=17.475`, prelazak sa 1 na 12 niti smanjuje vrijeme koraka sa 58.591 ms na 10.135 ms, odnosno približno 5.78x ubrzanje. Ovo su nova apsolutna mjerenja za i5-13500H i ne treba ih direktno porediti sa ranijim rezultatima na AMD Ryzen 5 5625U ili drugim CPU-ovima.
+
+Sirovi podaci nalaze se u `results/bench-i5-13500H.csv` i objedinjeni su u `results/bench.csv`. `libgomp` je prijavio `Affinity not supported on this configuration`; zato vezivanje niti na jezgra preko `OMP_PROC_BIND=close` i `OMP_PLACES=cores` nije potvrđeno. Svih 8 CTest testova prolazi nakon ponovljene izgradnje.
+
 ---
 
 ## EXP-007 ponovljeno + pregled faze 7
