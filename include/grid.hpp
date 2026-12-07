@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +11,7 @@
 namespace crowd
 {
 #ifdef CROWD_DIAG
-    extern unsigned long long g_cand, g_inradius, g_inserted;
+    extern std::atomic<unsigned long long> g_cand, g_inradius, g_inserted;
 #endif
 
     // Uniformna mreza sa celijama stranice R, gradjena counting sortom.
@@ -23,6 +24,7 @@ namespace crowd
         Grid(const World& world, float cell_size, std::size_t max_agents, int subdiv = 1);
 
         void build(const float* x, const float* y, std::size_t n);
+        void set_parallel_build(bool enabled);
 
         int width()  const noexcept { return W_; }
         int height() const noexcept { return H_; }
@@ -127,7 +129,7 @@ namespace crowd
                     const float dx = sx_[p] - xi, dy = sy_[p] - yi;
                     const float d2 = dx * dx + dy * dy;
 #ifdef CROWD_DIAG
-                    ++g_cand;
+                    g_cand.fetch_add(1, std::memory_order_relaxed);
 #endif
                     // Pun top-k: prihvati samo ako je (d2,p) < (d2 k-tog, p k-tog).
                     // Nepun: prihvati sve u radijusu. Oba slucaja: d2 <= thr.
@@ -135,7 +137,7 @@ namespace crowd
                     if (count == k && !(d2 < d2s[k - 1] || p < ids[k - 1])) continue;
                     if (p == self_pos) continue;
 #ifdef CROWD_DIAG
-                    ++g_inserted;
+                    g_inserted.fetch_add(1, std::memory_order_relaxed);
 #endif
                     std::size_t q = count < k ? count++ : k - 1;
                     while (q > 0 && (d2 < d2s[q - 1] || (d2 == d2s[q - 1] && p < ids[q - 1])))
@@ -177,5 +179,7 @@ namespace crowd
         std::vector<std::int32_t> sorted_ids_;  // [n]     pozicija -> ID agenta
         std::vector<std::int32_t> pos_of_;      // [n]     ID agenta -> pozicija
         std::vector<float> sx_, sy_;            // [n]     pozicije u redoslijedu sorted_ids_
+        bool parallel_build_ = false;
+        std::vector<std::int32_t> thread_hist_; // [thread][cell], reused by parallel build
     };
 }

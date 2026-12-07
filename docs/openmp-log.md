@@ -98,6 +98,54 @@ Manji N (ukupno, 1 → 4 → 8 niti): N = 1000: 0.838 → 0.538 → 0.582 ms; N 
 
 **Zaključak:** hipoteza djelimično potvrđena. Neravnoteža sa `static` postoji (ORCA ~1.15) i `dynamic` je skoro potpuno uklanja, ali je dobit u vremenu 3–7%, jer neravnoteža čini mali dio gubitka. Kao podrazumijevani raspored usvojen je **`dynamic,64`** (dobar i sa 4 i sa 8 niti, neravnoteža ≤ 1.03, bez rizika prevelikog chunka).
 
+### EXP-008 | 2026-12-07 | Ponovljena matrica na Ryzen 5 5625U
+
+**Okruženje:** AMD Ryzen 5 5625U with Radeon Graphics, 6 fizičkih jezgara / 12 logičkih niti; GCC 16.2.0, GNU OpenMP 5.2, Release, `-O3 -march=native`, `CROWD_REQUIRE_OPENMP=ON`, bez `CROWD_DIAG`. Zahtijevani brojevi niti: 1, 2, 3, 4, 6, 8, 12; stvarni broj u svim redovima CSV-a jednak je traženom. Postavljeno je `OMP_PROC_BIND=close`, `OMP_PLACES=cores`, a `OMP_NUM_THREADS` je postavljan za svaku konfiguraciju. Libgomp na ovom Windows okruženju ispisuje `Affinity not supported on this configuration`; zato vezivanje niti za jezgra nije potvrđeno i ne treba pretpostaviti da je primijenjeno.
+
+**Metoda:** za svaku konfiguraciju dodatni prvi prolaz je odbačen, zatim je urađeno 5 zabilježenih ponavljanja. Svako ponavljanje ima 20 zagrijavajućih koraka i 100 mjerenih koraka; vrijednosti u tabelama su medijani ukupnog vremena po koraku, a raspon min–max ponavljanja ostaje u `results/bench.csv`. Ispitane su sve kombinacije 3 rasporeda (`static`, `dynamic`, `guided`) × 3 chunka (16, 64, 256) × 7 brojeva niti, zasebno za disk N=20000 i mapu N=460. To je 315 zapisanih redova po scenariju, ukupno 630. CSV za svaki red čuva i min/prosjek/max vremena rada po niti za top-k i ORCA, prosječeno kroz 100 mjerenih koraka, te CPU, jezgra, compiler/build i OMP metapodatke.
+
+**Mapa `maps/vrata.txt`:** pravougaona ASCII mapa 32×20 (`#` zid, `.` slobodna ćelija, `S` i `G` obavezni markeri parsera). Unutrašnji vertikalni zid na x=16 ima otvor od 4 ćelije (redovi 8–11); dodani su i četiri bloka prepreka 2×2. Mapa ima 510 slobodnih ćelija. Benchmark opcija `--cross-flow` koristi postojeći `make_region_scenario`: 230 agenata starta sa svake strane, sa ciljevima na suprotnoj strani, ukupno N=460 (90.2% slobodnih ćelija). Markeri `S/G` ne definišu regione; usmjereni tok je eksplicitno zadat tom opcijom.
+
+**Rezultati – antipodalni disk, N=20000 (medijan ukupno ms/korak):**
+
+| Raspored/chunk | 1 | 2 | 3 | 4 | 6 | 8 | 12 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| static,16 | 16.383 | 8.269 | 5.812 | 4.540 | 3.474 | 2.736 | 2.258 |
+| static,64 | 15.667 | 8.176 | 5.516 | 4.489 | 3.433 | 2.634 | 2.188 |
+| static,256 | 15.760 | 8.148 | 5.539 | 4.594 | 3.292 | 2.708 | 2.506 |
+| dynamic,16 | 15.661 | 8.208 | 5.685 | 4.502 | 3.512 | 2.508 | 2.009 |
+| **dynamic,64** | 15.779 | **7.948** | 5.480 | **4.286** | **3.070** | **2.399** | **1.949** |
+| dynamic,256 | 15.507 | 7.957 | **5.475** | 4.336 | 3.074 | 2.476 | 2.135 |
+| guided,16 | 15.473 | 8.018 | 5.574 | 4.262 | 3.104 | 2.415 | 2.014 |
+| guided,64 | 15.541 | 8.083 | 5.664 | 4.335 | 3.097 | 2.442 | 2.021 |
+| guided,256 | **15.444** | 8.217 | 5.625 | 4.330 | 3.136 | 2.477 | 1.999 |
+
+**Rezultati – uski prolaz, N=460, dvosmjerni tok (medijan ukupno ms/korak):**
+
+| Raspored/chunk | 1 | 2 | 3 | 4 | 6 | 8 | 12 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| static,16 | 1.211 | 0.516 | 0.364 | 0.292 | 0.288 | 0.256 | 0.254 |
+| static,64 | 1.229 | 0.564 | 0.428 | 0.312 | 0.318 | 0.251 | 0.265 |
+| static,256 | 1.253 | 0.538 | 0.572 | 0.562 | 0.596 | 0.595 | 0.612 |
+| dynamic,16 | 1.229 | 0.490 | 0.377 | 0.300 | **0.259** | **0.225** | **0.203** |
+| dynamic,64 | 1.231 | 0.541 | 0.397 | 0.305 | 0.298 | 0.239 | 0.241 |
+| dynamic,256 | 1.214 | 0.535 | 0.520 | 0.522 | 0.576 | 0.561 | 0.580 |
+| guided,16 | 1.254 | **0.485** | 0.394 | **0.281** | 0.259 | 0.231 | 0.231 |
+| guided,64 | **0.902** | 0.550 | **0.362** | 0.331 | 0.285 | 0.241 | 0.241 |
+| guided,256 | 0.921 | 0.523 | 0.531 | 0.557 | 0.605 | 0.589 | 0.594 |
+
+**Neravnoteža i vremena po niti:** kompletne min/prosjek/max vrijednosti top-k i ORCA nalaze se u odgovarajućim kolonama za svih pet ponavljanja svakog od 126 konfiguracija u CSV-u. Za `dynamic,64` na disku, omjer max/prosjek pri 1/4/6/8/12 niti je top-k 1.000/1.010/1.018/1.015/1.159, ORCA 1.000/1.011/1.039/1.068/1.177. Za `dynamic,16` na prolazu, isti omjeri su top-k 1.000/1.003/1.064/1.010/1.064 i ORCA 1.000/1.037/1.052/1.036/1.177. Na 12 niti vrijeme rada po niti postaje vidljivo nejednako, iako ukupno vrijeme i dalje opada.
+
+**Zapažanja i odluka:**
+- Na disku `dynamic,64` je najbrži pri 2, 4, 6, 8 i 12 niti; razlike prema najbližoj konfiguraciji su male (npr. 3 niti: 5.480 naspram 5.475 ms), pa je `dynamic,64` zadržan kao opšti zadani raspored. Pri 6→12 niti vrijeme se smanjuje 3.070→1.949 ms (1.58×), ali rezultat nije dokaz da je afinitet uspješno podešen.
+- Na mapi se `dynamic,16` najbolje ponaša od 6 do 12 niti; `guided,16` je malo brži pri 2 i 4. Za 12 niti `dynamic,16` daje 0.203 ms, a `dynamic,64` 0.241 ms. Ovo je specifično za mali, gusto popunjen prolaz i nije dovoljno da opravda promjenu globalnog defaulta.
+- Chunk 256 je loš izbor za prolaz: sa 12 niti `static,256` traje 0.612 ms, a `dynamic,256` 0.580 ms, naspram 0.203 ms za `dynamic,16`. Premalo velikih komada ostavlja znatno manje posla za raspodjelu.
+- U prolazu je prosjek susjeda 10.00, svi agenti dosežu prag `k=10`, a nakon 120 mjerenih koraka još nijedan nije stigao na cilj. To potvrđuje gustu gužvu, ali i znači da ovaj rezultat mjeri zagušen prolaz, ne protok kroz već stabilizovano stanje.
+- Vrijeme prolaza je vrlo kratko (oko 0.2–1.3 ms); raspon ponavljanja je relativno veći nego za disk, naročito na 12 niti (0.197–0.262 ms za `dynamic,16`). Zaključke o razlikama od nekoliko procenata treba tretirati kao indikativne.
+- Nepotpuni probni rezultati iz dijagnostičkog builda nisu korišteni; svi gore navedeni redovi su ponovljeni u Release buildu bez `CROWD_DIAG`, jer atomska dijagnostika bi mijenjala trošak vruće petlje.
+
+**Provjera:** Release build je uspješan; svih 8 CTest testova prolazi. Smoke pokretanje je potvrdilo učitavanje mape i cross-flow scenarij. Vrijednosti i puni protokol su u `results/bench.csv`; stariji redovi imaju `not_recorded` za historijske metapodatke koji ranije nisu bili prikupljani.
+
 ---
 
 ## EXP-009 | 2026-12-01 | OpenMP: spajanje faza 2 i 3 u jednu petlju (NEUTRALAN REZULTAT)
@@ -138,9 +186,189 @@ Usput (odvojene faze, `dynamic,64`, isti dan): ubrzanje 2.43x na 4 niti i **3.06
 
 ---
 
-## EXP-013 | 2026-12-01 | Navigacijska polja grupisana po blokovima ciljeva + paralelna izgradnja; HUD preko mreže
+## EXP-010 | 2026-12-07 | ORCA bafer linija po niti
 
-(Brojevi EXP-010 do EXP-012 su rezervisani u `plan-paralelizacija.md`.)
+**Verzija koda:** `src/sim.cpp`, `include/sim.hpp`, `tests/test_parallel.cpp`. Poredjenje je uradjeno nad istim radnim stablom: baseline vraca raniji bafer `N x stride` i indeksiranje po agentu, a nova verzija koristi `max_threads x stride` i bafer trenutne niti. Ostali kod je isti.
+
+**Hipoteza:** velicina ORCA bafera treba da zavisi od broja niti, a ne broja agenata. Svaka nit moze serijski ponovo koristiti svoj slice za vise agenata, bez promjene rezultata. Ocekivana glavna dobit je manji radni skup memorije; ubrzanje nije garantovano.
+
+**Promjena:**
+- `Sim` alocira `lineBufferSize(max_neighbors + broj_segmenata_mape)` linija po maksimalnoj OpenMP ekipi.
+- `step()` prosiruje bafer prije paralelne regije ako se maksimalna velicina ekipe povecala nakon konstrukcije `Sim`.
+- Svaka nit bira svoj slice jednom po paralelnoj regiji. Ogranicenja ORCA-e se popunjavaju iznova za svakog agenta; LP3 prepisuje scratch prefiks koji koristi.
+- `test_parallel` provjerava bit-identicnost na disku, mapama sa zidovima i pri promjeni ekipe sa 1 na 12 niti.
+
+**Metoda:** AMD Ryzen 5 5625U (6 fizickih jezgara, 12 logickih procesora), GCC/GNU 16.2.0, GNU OpenMP 5.2, Release, `-O3 -march=native`, OpenMP obavezan. Napajanje: Balanced, punjac prikljucen. `CROWD_DIAG` je bio iskljucen; izlazi benchmarka nisu imali `DIAG ukupno`. Raspored `dynamic,64`; niti 1, 2, 3, 4, 6, 8, 12. Stvarni broj niti se podudarao sa trazenim. 8 i 12 niti prelaze granicu od 6 fizickih jezgara (SMT).
+
+Za svaku kombinaciju verzije, scenarija i broja niti: 20 zagrijavajucih koraka, 100 mjerenih koraka, 5 mjerenih ponavljanja; prvo cijelo ponavljanje odbaceno. Scenariji: `antipodal_disk`, N=20000; `maps/vrata.txt`, N=460. Vrijeme je medijan ukupnog vremena koraka; zagrade su min/max pet mjerenih ponavljanja. Memorija je Windows `PeakWorkingSet64` tokom procesa (peak working set, MB), ukljucujuci inicijalizaciju i ponavljanja.
+
+Prethodni top-k pre-check (`antipodal_disk`, N=20000, `dynamic,64`):
+
+| Niti | Top-k medijan (ms/korak) | Min-max (ms) |
+|---:|---:|---:|
+| 1 | 7.487 | 7.475-7.497 |
+| 6 | 1.566 | 1.550-1.581 |
+
+Top-k skalira oko 4.78x od 1 do 6 niti. `libgomp` je prijavio `Affinity not supported on this configuration`; `OMP_PROC_BIND=close` i `OMP_PLACES=cores` su postavljeni i zabiljezeni, ali runtime ih nije primijenio. Ovo ogranicava kontrolu pinninga i treba uzeti u obzir pri tumacenju.
+
+**Rezultati:**
+
+| Scenarij | Niti | Prije ukupno ms (medijan; min-max) | Poslije ukupno ms (medijan; min-max) | Promjena | Peak working set prije -> poslije (MB) |
+|---|---:|---:|---:|---:|---:|
+| Disk N=20000 | 1 | 12.154 (11.835-12.821) | 11.677 (11.570-11.761) | -3.93% | 14.00 -> 7.90 |
+| Disk N=20000 | 2 | 6.226 (6.132-6.280) | 6.057 (6.033-6.075) | -2.71% | 14.08 -> 7.98 |
+| Disk N=20000 | 3 | 4.550 (4.521-4.737) | 4.408 (4.393-4.431) | -3.12% | 14.12 -> 8.02 |
+| Disk N=20000 | 4 | 3.620 (3.587-3.639) | 3.569 (3.549-3.578) | -1.40% | 14.12 -> 8.03 |
+| Disk N=20000 | 6 | 2.746 (2.720-2.786) | 2.680 (2.675-2.716) | -2.39% | 14.18 -> 8.06 |
+| Disk N=20000 | 8 | 2.363 (2.311-2.443) | 2.293 (2.269-2.316) | -2.96% | 14.20 -> 8.12 |
+| Disk N=20000 | 12 | 1.956 (1.893-2.028) | 1.915 (1.885-1.974) | -2.09% | 14.27 -> 8.12 |
+| Vrata N=460 | 1 | 0.684 (0.675-0.692) | 0.679 (0.678-0.742) | -0.81% | 7.16 -> 4.70 |
+| Vrata N=460 | 2 | 0.410 (0.406-0.414) | 0.408 (0.403-0.411) | -0.51% | 7.29 -> 4.82 |
+| Vrata N=460 | 3 | 0.337 (0.329-0.341) | 0.340 (0.324-0.592) | +1.02% | 7.38 -> 4.97 |
+| Vrata N=460 | 4 | 0.260 (0.257-0.305) | 0.262 (0.259-0.275) | +0.89% | 7.44 -> 5.00 |
+| Vrata N=460 | 6 | 0.279 (0.246-0.631) | 0.261 (0.252-0.270) | -6.45% | 7.54 -> 5.09 |
+| Vrata N=460 | 8 | 0.226 (0.220-0.232) | 0.225 (0.218-0.242) | -0.56% | 7.64 -> 5.32 |
+| Vrata N=460 | 12 | 0.231 (0.228-0.246) | 0.228 (0.226-0.237) | -1.40% | 7.87 -> 5.52 |
+
+Radni skup je manji za oko 43% na disku (priblizno 6.1 MB) i 30-34% na mapi (priblizno 2.4 MB). Vremenske razlike su male: na disku 1.4-3.9% brze, a na mapi uglavnom unutar oko 1%; rezultat mape sa 6 niti ima veliki outlier u baseline-u. Nema dovoljno dokaza da se tvrdi opste ubrzanje.
+
+**Ispravnost:** svih 8 CTest testova prolazi i u baseline i u novoj verziji; `parallel_bit_identical` prolazi ukljucujuci fiksni EXP-006 hash, zidne mape i rast OpenMP ekipe 1->12. AddressSanitizer nije dostupan u ovom MinGW toolchain-u (`cannot find -lasan`), pa sanitizer provjera nije obavljena.
+
+**Zakljucak / odluka:** zadrzati bafer po niti. Potvrdjena je znacajna usteda memorije bez narusavanja bit-identicnosti; promjenu ne predstavljati kao optimizaciju brzine. Sirovi redovi ponavljanja, fazna vremena i hardverski/OpenMP metapodaci dodani su u `results/bench.csv`.
+
+---
+
+## EXP-011 | 2026-12-07 | Periodicno prostorno preuredjivanje SoA agenata
+
+**Verzija koda:** `src/sim.cpp`, `include/sim.hpp`, `src/main.cpp`, `scripts/run_bench.ps1`, `tests/test_parallel.cpp`.
+
+**Hipoteza:** preuredjivanje agenata po celiji moze poboljsati lokalnost pristupa stanju i susjedima u top-k i ORCA petljama. Dobit zavisi od velicine simulacije i moze biti manja od troska permutacije.
+
+**Promjena:**
+- `Sim::set_reorder_interval(K)` i benchmark opcija `--reorder K` / `-ReorderInterval K`; `K=0` iskljucuje preuredjivanje i ostaje zadano ponasanje.
+- Nakon svakih K zavrsenih koraka, SoA nizovi oba bafera preuredjuju se prema `Grid::sorted_ids()`.
+- Preuredjuju se stabilni originalni ID-evi, ciljevi, indeksi navigacijskih polja, brojevi/udaljenosti/susjedi; indeksi susjeda se remapiraju na novi redoslijed. `Sim::original_id()` omogucava korisnicima i testovima da prate identitet agenta.
+- Scratch baferi se pripremaju prije mjerenja. CSV biljezi `reorder_event_ms` (prosjek po dogadjaju) i `reorder_step_ms` (amortizovani trosak po koraku); `total_ms` ukljucuje amortizovani trosak preuredjivanja. `grid_ms` ukljucuje postojecu gradnju mreze koja daje sortirani indeksni niz.
+
+**Ispravnost:** `test_parallel` poredi sortirane simulacije po originalnom ID-u sa serijskom referencom koja koristi isti K, ukljucujuci stanje i liste susjeda poslije svakog koraka. Provjeravaju se K=10, 50 i 200 na disku, te K=10, 50 i 200 na mapi vrata; provjeravaju se i vise brojeva niti i rast ekipe 1->12. Fiksni EXP-006 hash za nesortirani K=0 ostaje nepromijenjen.
+
+**Metoda:** AMD Ryzen 5 5625U, 6 fizickih jezgara / 12 logickih procesora; GCC/GNU 16.2.0, GNU OpenMP 5.2, Release, `-O3 -march=native`, OpenMP ukljucen. `CROWD_DIAG` je iskljucen; nijedan benchmark izlaz nema `DIAG ukupno`. Raspored `dynamic,64`; stvarni broj niti se podudarao sa trazenim. `OMP_PROC_BIND=close` i `OMP_PLACES=cores` su postavljeni, ali libgomp prijavio je `Affinity not supported on this configuration`; pinning nije potvrdjen. 8 i 12 niti koriste SMT iznad 6 fizickih jezgara.
+
+Izmjerene su sve kombinacije N={1000, 5000, 20000}, K={0, 10, 50, 200} i niti={1, 2, 3, 4, 6, 8, 12}: 84 konfiguracione grupe. Svaka grupa ima 5 mjerenih ponavljanja, uz odbacivanje prvog punog prolaza; svaki prolaz ima 20 zagrijavajucih i 250 mjerenih koraka. To daje 420 redova u `results/bench.csv`. Mjerenje od 250 koraka obuhvata 25/5/1 dogadjaj za K=10/50/200.
+
+**Rezultati (medijan ukupno ms/korak; K=0, 10, 50, 200):**
+
+N=1000:
+
+| Niti | K=0 | K=10 | K=50 | K=200 |
+|---:|---:|---:|---:|---:|
+| 1 | 0.767 | 0.650 | 0.622 | 0.622 |
+| 2 | 0.359 | 0.370 | 0.358 | 0.362 |
+| 3 | 0.277 | 0.293 | 0.265 | 0.265 |
+| 4 | 0.226 | 0.290 | 0.223 | 0.220 |
+| 6 | 0.190 | 0.313 | 0.202 | 0.183 |
+| 8 | 0.182 | 0.247 | 0.179 | 0.178 |
+| 12 | 0.173 | 0.321 | 0.175 | 0.169 |
+
+N=5000:
+
+| Niti | K=0 | K=10 | K=50 | K=200 |
+|---:|---:|---:|---:|---:|
+| 1 | 3.600 | 3.069 | 3.083 | 3.119 |
+| 2 | 1.663 | 1.637 | 1.717 | 1.650 |
+| 3 | 1.282 | 1.212 | 1.298 | 1.211 |
+| 4 | 1.259 | 1.023 | 1.023 | 0.982 |
+| 6 | 1.106 | 0.793 | 0.802 | 0.799 |
+| 8 | 0.872 | 0.747 | 0.686 | 0.649 |
+| 12 | 0.538 | 0.785 | 0.676 | 0.535 |
+
+N=20000:
+
+| Niti | K=0 | K=10 | K=50 | K=200 |
+|---:|---:|---:|---:|---:|
+| 1 | 12.452 | 12.235 | 12.204 | 12.969 |
+| 2 | 6.478 | 6.390 | 6.384 | 6.436 |
+| 3 | 4.657 | 4.624 | 4.621 | 4.653 |
+| 4 | 3.898 | 3.715 | 3.684 | 3.703 |
+| 6 | 2.949 | 2.798 | 2.765 | 2.765 |
+| 8 | 2.529 | 2.408 | 2.369 | 2.353 |
+| 12 | 2.194 | 2.011 | 2.001 | 1.959 |
+
+**Trosak permutacije za N=20000 (medijan; dogadjaj ms / amortizovano ms po koraku):**
+
+| K | 1 nit | 6 niti | 12 niti |
+|---:|---:|---:|---:|
+| 10 | 0.483 / 0.0483 | 0.428 / 0.0428 | 0.405 / 0.0405 |
+| 50 | 0.546 / 0.0109 | 0.462 / 0.0092 | 0.554 / 0.0111 |
+| 200 | 0.535 / 0.0021 | 0.548 / 0.0022 | 0.579 / 0.0023 |
+
+Pet mjerenih ponavljanja i njihov min/max raspon sacuvani su po konfiguraciji u CSV-u. Rezultati su osjetljivi na velicinu i broj niti: pri N=20000 i 4-12 niti K=10/50/200 uglavnom smanjuju medijan za oko 4.7-10.7%; kod 1-3 niti dobit je mala ili je nema, a K=200 na jednoj niti je 4.2% sporiji. Pri N=1000 K=10 je sporiji za 28.5-86.0% na 4-12 niti. Pri N=5000, K=10 i K=50 na 12 niti imaju medijane 45.9% i 25.6% sporije od K=0; raspon za K=10 je 0.752-1.433 ms naspram 0.535-0.574 ms za K=0. Ovi rasponi, zajedno s nepotvrdjenim pinningom, zahtijevaju oprez u tumacenju.
+
+**Zakljucak / odluka:** implementacija je funkcionalna i bit-identicna kada se serijska i paralelna referenca porede uz isti K, ali hipoteza o opstem ubrzanju nije potvrdjena za sve velicine. K=50 ili K=200 izgledaju korisno za N=20000, dok manji scenariji i pojedine kombinacije niti mogu nazadovati. Zadrzati `K=0` kao zadanu vrijednost; omoguciti ukljucivanje po potrebi i ponoviti kontrolisana mjerenja prije preporuke za produkcijski workload. Build je uspjesan, svih 8 CTest testova prolazi. Sirovi podaci i metapodaci nalaze se u `results/bench.csv`.
+
+---
+
+## EXP-012 | 2026-12-07 | Paralelna gradnja prostorne mreze (bez koristi)
+
+**Polazno mjerenje:** udio serijskog `Grid::build()` racunat je iz pet zadrzanih ponavljanja EXP-012, kao odnos srednjih `grid_ms` i `total_ms` za isti N i broj niti. Vrijednosti za reprezentativne brojeve niti:
+
+| N | 1 nit | 4 niti | 6 niti | 8 niti | 12 niti |
+|---:|---:|---:|---:|---:|---:|
+| 1000 | 0.6% | 2.5% | 3.2% | 3.4% | 3.6% |
+| 5000 | 0.7% | 2.7% | 3.6% | 4.4% | 5.4% |
+| 20000 | 1.0% | 3.3% | 4.2% | 5.2% | 6.2% |
+
+Gradnja mreze je mali dio koraka za vecinu konfiguracija, ali raste na oko 5-6% pri vecem N i broju niti. Zato je implementiran opt-in eksperiment; paralelna gradnja nije ukljucena po defaultu.
+
+**Promjena:** `Grid::set_parallel_build(true)` i `Sim::set_parallel_grid_build(true)` ukljucuju EXP-012. `crowd_bench --parallel-grid-build` / `run_bench.ps1 -ParallelGridBuild` bira varijantu; zadano ostaje serijska gradnja. Paralelni put paralelno racuna `cell_of_`, pravi lokalni histogram po niti, racuna prefiksne pomake po celiji i radi scatter. Statički kontinuirani blokovi ulaza i pomaci u redoslijedu niti cuvaju identican red agenata unutar celije. Radni histogram je `max_threads × cell_count` elemenata i alocira se samo kad je opcija ukljucena. CSV dobija kolonu `parallel_grid_build`; raniji redovi imaju vrednost 0.
+
+**Ispravnost:** `test_grid` poredi `cell_start` i `sorted_ids` bajt-po-bajt izmedju serijske i paralelne gradnje za 1, 2, 3, 4, 6, 8 i 12 niti. Za svakog agenta dodatno se porede tacni ID-evi i udaljenosti `k_nearest`. Svi testovi prolaze; stabilan redoslijed je time provjeren direktno, ne samo preko ukupnog hash-a simulacije.
+
+**Metoda:** AMD Ryzen 5 5625U, 6 fizickih jezgara / 12 logickih procesora; GCC/GNU 16.2.0, GNU OpenMP 5.2, Release, `-O3 -march=native`, `CROWD_REQUIRE_OPENMP=ON`. `CROWD_DIAG` iskljucen i nijedan izlaz nema `DIAG ukupno`. Raspored top-k/ORCA `dynamic,64`; niti 1, 2, 3, 4, 6, 8, 12; 8/12 koriste SMT. Postavljeno je `OMP_PROC_BIND=close`, `OMP_PLACES=cores`, a stvarni broj niti se podudarao sa trazenim. Libgomp prijavio je da affinity nije podrzan. Poredjene su serijska i paralelna gradnja na disku za N={1000, 5000, 20000}, 5 mjerenih ponavljanja nakon odbacivanja prvog punog prolaza, 20 zagrijavajucih i 250 mjerenih koraka. Ukupno 42 grupe i 210 redova u `results/bench.csv`.
+
+**Rezultati:** medijani po koraku u ms. `Grid S/P` = samo gradnja mreze, serijska/paralelna; `Ukupno S/P` = cijeli korak; `Δ` = promjena ukupnog vremena paralelne varijante prema serijskoj.
+
+N=1000:
+
+| Niti | Grid S | Grid P | Ukupno S | Ukupno P | Δ |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.0046 | 0.0122 | 0.702 | 0.634 | −9.7% |
+| 2 | 0.0051 | 0.1070 | 0.360 | 0.463 | +28.7% |
+| 3 | 0.0055 | 0.1519 | 0.277 | 0.433 | +56.6% |
+| 4 | 0.0054 | 0.1901 | 0.219 | 0.415 | +89.6% |
+| 6 | 0.0061 | 0.2563 | 0.194 | 0.427 | +119.9% |
+| 8 | 0.0059 | 0.3455 | 0.172 | 0.508 | +195.7% |
+| 12 | 0.0059 | 0.5024 | 0.165 | 0.666 | +304.6% |
+
+N=5000:
+
+| Niti | Grid S | Grid P | Ukupno S | Ukupno P | Δ |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.0214 | 0.0350 | 3.158 | 3.127 | −1.0% |
+| 2 | 0.0227 | 0.1037 | 1.649 | 1.721 | +4.4% |
+| 3 | 0.0250 | 0.1350 | 1.180 | 1.284 | +8.9% |
+| 4 | 0.0262 | 0.1709 | 0.975 | 1.083 | +11.0% |
+| 6 | 0.0282 | 0.2650 | 0.783 | 0.939 | +20.1% |
+| 8 | 0.0278 | 0.3418 | 0.635 | 0.917 | +44.3% |
+| 12 | 0.0289 | 0.5152 | 0.528 | 1.002 | +89.9% |
+
+N=20000:
+
+| Niti | Grid S | Grid P | Ukupno S | Ukupno P | Δ |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.1213 | 0.1487 | 12.339 | 12.334 | 0.0% |
+| 2 | 0.1616 | 0.1664 | 6.933 | 6.444 | −7.1% |
+| 3 | 0.1119 | 0.1781 | 4.577 | 4.573 | −0.1% |
+| 4 | 0.1213 | 0.2104 | 3.843 | 3.768 | −1.9% |
+| 6 | 0.1144 | 0.2706 | 2.750 | 2.857 | +3.9% |
+| 8 | 0.1195 | 0.3581 | 2.350 | 2.537 | +8.0% |
+| 12 | 0.1218 | 0.5453 | 1.968 | 2.294 | +16.5% |
+
+**Zakljucak / odluka:** paralelna varijanta je sporija u samoj fazi `Grid::build()` za svih 21 konfiguracija; na 12 niti je, zavisno od N, oko 4.5-85 puta sporija. Ukupno vrijeme uglavnom raste, dramaticno za manje N i vise niti. Neka mala ukupna smanjenja (npr. N=20000, 2 niti) nisu uvjerljiva jer mjerenja nisu bila uparena, rasponi serijske i paralelne varijante se razlikuju, a mjerena grid faza je i dalje sporija. Dense histogram po niti obradjuje sve celije, ukljucujuci prazne, i uvodi vise barijera; trosak nadmasuje paralelni rad. Zadrzati implementaciju iskljucivo kao eksperimentalni prekidac, ne ukljucivati je u normalne benchmarke ili simulacije. Svih 8 CTest testova prolazi. CSV sadrzi svih 210 redova i hardverske/OMP metapodatke.
+
+---
+
+## EXP-013 | 2026-12-01 | Navigacijska polja grupisana po blokovima ciljeva + paralelna izgradnja; HUD preko mreže
 
 **Verzija koda:** grana `openmp`, baseline EXP-009 (`e8c1113`). Izmjene: `include/navfield.hpp`, `src/navfield.cpp` (prepisano), `src/sim.cpp` (`update_agent` koristi `NavFields::steer`), `include/metrics.hpp` + `src/metrics.cpp` (`pairStats`), `src/viz_main.cpp` (HUD, strelice polja), novi `tests/test_navfield.cpp` (ctest `navfield_blocks`).
 
@@ -194,4 +422,49 @@ Kod `raskrsnica` sa N = 10000: 1 → 4 → 8 niti = 5.65 → 2.88 → 1.95 s (2.
 **Rezultati: vrijeme koraka.** Samo traženje smjera (mikrobenchmark, 4368 agenata, `stubovi_mini`): staro `NavField::sample` 125–300 ns/agent, novo `NavFields::steer` **54–77 ns/agent** (polja su mala i ostaju u kešu). To je ~0.2 ms po koraku naspram koraka od 10–40 ms, dakle zanemarivo. Cijeli korak (`crowd_bench --map stubovi_mini 4368`, 4 niti, 4 naizmjenična bloka po 5 ponavljanja): staro 13.2 / 12.7 / 11.3 / 10.0 ms, novo 18.6 / 12.8 / 15.4 / 11.8 ms; sa 1 niti staro 41.7 / 39.1, novo 38.5 / 48.6 ms. Razlika je unutar šuma (ista konfiguracija varira do ~30%) i dolazi iz faze ORCA (zidna ograničenja zavise od putanja), ne iz navigacije. **Treba ponoviti po protokolu** (Visoka performansa + punjač, 15 ponavljanja) prije poređenja na mapi.
 
 **Zaključak:** memorija polja više ne raste sa N (22 GB → 39 MB za N = 10000 na `raskrsnica`), priprema je 10–40x brža, a uz to je i paralelizovana. Vizualizator sa 10000 agenata više ne zaglavljuje. Cijena: putevi su do ~2% duži bez gužve. Benchmark i eksperimenti na mapama (EXP-007/008 na mapi) sada su izvodljivi.
+
+---
+
+## EXP-007 ponovljeno + pregled faze 7
+
+### EXP-007: skaliranje na Ryzen 5 5625U
+
+**Metoda:** disk, N=20000, `schedule(static)`, serijska gradnja mreze (`parallel_grid_build=0`), 20 zagrijavajucih i 250 mjerenih koraka, pet mjerenih ponavljanja nakon odbacivanja prvog prolaza. OpenMP build, CROWD_DIAG iskljucen; stvarni broj niti se podudarao sa trazenim. CPU AMD Ryzen 5 5625U (6 fizickih jezgara / 12 logickih procesora), GCC 16.2.0, GNU OpenMP 5.2, Release, `-O3 -march=native`. Postavljeno `OMP_PROC_BIND=close`, `OMP_PLACES=cores`; libgomp javlja da affinity nije podrzan u ovoj konfiguraciji, zato vezivanje niti nije potvrdjeno. Brojevi 8 i 12 koriste SMT.
+
+| Niti | Medijan koraka (ms) | Ubrzanje prema 1 niti | Efikasnost |
+|---:|---:|---:|---:|
+| 1 | 12.6945 | 1.000x | 100.0% |
+| 2 | 6.6644 | 1.905x | 95.2% |
+| 3 | 4.7027 | 2.699x | 90.0% |
+| 4 | 3.8456 | 3.301x | 82.5% |
+| 6 | 2.8746 | 4.416x | 73.6% |
+| 8 | 2.5765 | 4.927x | 61.6% |
+| 12 | 2.2415 | 5.663x | 47.2% |
+
+Sa 6 na 12 niti vrijeme je smanjeno za 22.0% (1.282x ubrzanje), ali dodatne niti rade preko SMT-a. Ovo je novo mjerenje na drugom CPU-u; apsolutna vremena se ne porede direktno sa starim rezultatima i5-8350U. Sirovi redovi i metapodaci su pod oznakom `EXP-007-repeat-static-N20000` u `results/bench.csv`.
+
+### Ponovna upotreba wall ORCA scratch bafera
+
+**Hipoteza:** ukloniti alokaciju `std::vector<Line>` po niti iz svakog `Sim::step()` poziva na mapama, tako da svaka nit dobije trajni scratch segment. Kapacitet se alocira po broju niti i segmenata, a raste izvan paralelne regije ako se tim poveca.
+
+**Metoda:** A/B buildovi sa istim izvorom osim lifecycle-a wall scratch bafera; `labirint_mini` N=600 i `vrata` N=460, `dynamic,64`, niti 1/6/12, 20 warmup i 250 mjerenih koraka, pet ponavljanja po varijanti nakon odbacivanja prvog prolaza. Redoslijed varijanti je mijenjan izmedju konfiguracija. CROWD_DIAG iskljucen, bez `DIAG ukupno`; stvarni broj niti odgovarao je trazenom. Tabela daje medijan `total_ms` po koraku i raspon pet ponavljanja.
+
+| Mapa / niti | Prije: medijan (min-max) ms | Poslije: medijan (min-max) ms | Promjena medijana |
+|---|---:|---:|---:|
+| `labirint_mini`, 1 | 3.7587 (3.6182-5.0088) | 3.6062 (3.5695-5.5134) | -4.1% |
+| `labirint_mini`, 6 | 1.3608 (1.1949-1.4990) | 0.9228 (0.9032-1.1579) | -32.2% |
+| `labirint_mini`, 12 | 1.2598 (1.0630-1.2742) | 1.2234 (0.9754-1.6441) | -2.9% |
+| `vrata`, 1 | 1.2732 (1.2015-1.2776) | 0.9795 (0.9523-1.3397) | -23.1% |
+| `vrata`, 6 | 0.4103 (0.3749-0.4702) | 0.3881 (0.3833-0.4043) | -5.4% |
+| `vrata`, 12 | 0.3454 (0.3313-0.4682) | 0.3296 (0.3190-0.3432) | -4.6% |
+
+**Zakljucak / odluka:** medijani su bili nizi u svih sest konfiguracija, ali rasponi su siroki i mjerenja drugih faza (grid/top-k) su se takodje pomjerala. Zato se ne tvrdi da je prikazana promjena uzrocnim, stabilnim ubrzanjem; korist je moguca, ali nije precizno kvantifikovana. Zadrzana je izmjena kao niskorizicno uklanjanje ponavljanih alokacija: izlazni hash svih mapa ostao je tacno isti prije i poslije, a postojeci `test_parallel` provjerava i promjenu tima nakon konstrukcije simulacije. Svi A/B redovi su sacuvani u CSV-u pod `EXP-007-wallalloc-paired-*`; prva, neuparena serija `EXP-007-wallalloc-before/after-*` pokazuje vremenski pomak i nije koriscena za zakljucak.
+
+### Pregled ostalih kandidata
+
+- False sharing: `ThreadBusy` je vec poravnat na 64 B; agenti se upisuju u kontinuirane chunkove, pa nisu uvedene padding izmjene bez mjerljivog dokaza.
+- `std::vector<float> d2(k)` u fused EXP-009 putanji ostaje neizmijenjen: fused rezim nije zadani, a posebna mjerna osnova za ovu alokaciju nije napravljena.
+- Spajanje kolinearnih segmenata u `src/map.cpp` je prototipno testirano i odmah uklonjeno. Geometrija zida ostaje ista, ali se broj/redoslijed ORCA ogranicenja mijenja i simulacijski hash na `stubovi_mini` i `labirint_mini` nije odgovarao ranijem hash-u. Zbog zahtjeva za bit-identicnoscu TODO ostaje otvoren; nisu objavljeni benchmark rezultati za tu izmjenu.
+
+**Provjera:** Release OpenMP build uspjesan; svih 8 CTest testova prolazi. Izlaz `test_parallel` nakon konacnih izmjena identican je izlazu prije faze 7 za disk, sortirane scenarije i mape.
 
