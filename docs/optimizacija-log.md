@@ -248,4 +248,17 @@ Ostale veličine (run 1): N = 1000 ukupno 2.46 → 1.46 ms, N = 5000 17.70 → 6
 
 **Sljedeće:** ponoviti mjerenje u čistim uslovima i VTune uarch; zatim paralelizacija (OpenMP) — `k_nearest` je `const` i bez dijeljenih bafera, pa je petlja po agentima nezavisna. Opciono: kvalitet simulacije za k = 10 naspram k = 15–20.
 
+### EXP-006 — nova referenca na Intel Core i5-13500H
+
+Prethodni rezultati iz ove sekcije nisu korišteni kao konačna hardverska referenca zbog šuma i različitog CPU-a. Mjerenje je ponovljeno na `13th Gen Intel(R) Core(TM) i5-13500H` (12 fizičkih jezgara / 16 logičkih procesora), GNU 16.2.0, Release, `-O3 -march=native`, OpenMP uključen, `dynamic:64`, jedna nit. Za svaku veličinu korišteno je 15 mjerenih ponavljanja nakon odbacivanja prvog punog prolaza; svaki prolaz ima 20 zagrijavajućih i 100 mjerenih koraka. Napajanje i power-plan nisu zapisani kao kontrolisana varijabla.
+
+| N | ukupno ms/korak, medijan | min–max ms |
+|---:|---:|---:|
+| 1.000 | 0.568 | 0.552–0.583 |
+| 5.000 | 2.836 | 2.801–2.917 |
+| 10.000 | 5.456 | 5.394–5.590 |
+| 20.000 | 10.447 | 10.371–10.484 |
+
+Ovo je nova apsolutna referenca za EXP-006 na i5-13500H. Sirovi redovi, uključujući hardverske i OpenMP metapodatke, nalaze se u `results/bench-i5-13500H.csv` i dodati su u zbirni `results/bench.csv`. `libgomp` je prijavio `Affinity not supported on this configuration`, pa `OMP_PROC_BIND=close` i `OMP_PLACES=cores` nisu potvrđeni kao stvarno primijenjeni.
+
 Eksperimenti paralelne verzije (EXP-007 i dalje) su u `openmp-log.md`.
