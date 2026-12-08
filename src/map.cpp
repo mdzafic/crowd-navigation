@@ -1,6 +1,9 @@
 #include "map.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <set>
+#include <utility>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -14,13 +17,42 @@ namespace crowd
         return wall[static_cast<std::size_t>(cy) * w + cx] != 0;
     }
 
+    bool Map::freeAt(float x, float y) const noexcept
+    {
+        if (!(x >= 0.f && y >= 0.f && x <= widthWorld() && y <= heightWorld()))
+            return false;
+        bool in = false;
+        for (const auto& p : free_polys)
+            if (pointInPolygon(p, x, y)) { in = true; break; }
+        if (!in) return false;
+        for (const auto& p : obstacle_polys)
+            if (pointInPolygon(p, x, y)) return false;
+        return true;
+    }
+
     bool Map::blocked(float x, float y) const noexcept
     {
+        if (exact) return !freeAt(x, y);
         return isWall(static_cast<int>(std::floor(x / cell)),
                       static_cast<int>(std::floor(y / cell)));
     }
     bool Map::blocked(float x, float y, float r) const noexcept
     {
+        if (exact)
+        {
+            // centar u slobodnom prostoru i krug ne dodiruje nijednu ivicu
+            // -> cijeli krug je u slobodnom prostoru
+            if (!freeAt(x, y)) return true;
+            const Vec2 p{x, y};
+            for (const Segment& s : segments)
+            {
+                const Vec2 e = s.b - s.a;
+                const float l2 = lengthSq(e);
+                const float t = l2 > 1e-12f ? std::clamp(dot(p - s.a, e) / l2, 0.f, 1.f) : 0.f;
+                if (lengthSq(p - (s.a + e * t)) < r * r) return true;
+            }
+            return false;
+        }
         const int x0 = static_cast<int>(std::floor((x - r) / cell));
         const int x1 = static_cast<int>(std::floor((x + r) / cell));
         const int y0 = static_cast<int>(std::floor((y - r) / cell));
@@ -280,6 +312,118 @@ namespace crowd
         return in;
     }
 
+    namespace
+    {
+        // Tacne ivice slobodnog prostora (exact mapa): svaka ivica poligona (i
+        // ruba mape) se sijece na mjestima gdje je sijeku druge ivice; komad
+        // ostaje zid samo ako je s jedne strane slobodno, a s druge nije.
+        // Orijentacija kao u buildSegments: slobodna strana ima det > 0.
+        void buildExactSegments(Map& m)
+        {
+            std::vector<Segment> edges;
+            auto add_poly = [&](const std::vector<Vec2>& p) {
+                for (std::size_t i = 0; i < p.size(); ++i)
+                    edges.push_back({p[i], p[(i + 1) % p.size()]});
+            };
+            for (const auto& p : m.free_polys) add_poly(p);
+            for (const auto& p : m.obstacle_polys) add_poly(p);
+            const float W = m.widthWorld(), H = m.heightWorld();
+            add_poly({{0.f, 0.f}, {W, 0.f}, {W, H}, {0.f, H}});
+
+            m.segments.clear();
+            std::set<std::pair<std::pair<long, long>, std::pair<long, long>>> seen;
+            auto key = [](Vec2 v) {
+                return std::pair<long, long>{std::lround(v.x * 1e4f), std::lround(v.y * 1e4f)};
+            };
+            for (const Segment& e : edges)
+            {
+                const Vec2 d = e.b - e.a;
+                const float L2 = lengthSq(d);
+                if (L2 < 1e-12f) continue;
+                const float L = std::sqrt(L2);
+
+                std::vector<float> ts = {0.f, 1.f};
+                for (const Segment& f : edges)
+                {
+                    const Vec2 fd = f.b - f.a;
+                    const float den = det(d, fd);
+                    if (std::fabs(den) > 1e-9f)
+                    {
+                        const float t = det(f.a - e.a, fd) / den;
+                        const float u = det(f.a - e.a, d) / den;
+                        if (t > 0.f && t < 1.f && u >= -1e-6f && u <= 1.f + 1e-6f)
+                            ts.push_back(t);
+                    }
+                    // krajevi druge ivice koji leze na ovoj (preklapanja, T-spojevi)
+                    for (const Vec2 q : {f.a, f.b})
+                    {
+                        const float t = dot(q - e.a, d) / L2;
+                        if (t > 0.f && t < 1.f && std::fabs(det(d, q - e.a)) / L < 1e-4f)
+                            ts.push_back(t);
+                    }
+                }
+                std::sort(ts.begin(), ts.end());
+
+                const Vec2 n{-d.y / L, d.x / L};   // strana sa det > 0
+                const float eps = 1e-3f;
+                for (std::size_t k = 0; k + 1 < ts.size(); ++k)
+                {
+                    if ((ts[k + 1] - ts[k]) * L < 1e-4f) continue;
+                    const Vec2 p0 = e.a + d * ts[k], p1 = e.a + d * ts[k + 1];
+                    const Vec2 mid = (p0 + p1) * 0.5f;
+                    const bool fl = m.freeAt(mid.x + n.x * eps, mid.y + n.y * eps);
+                    const bool fr = m.freeAt(mid.x - n.x * eps, mid.y - n.y * eps);
+                    if (fl == fr) continue;
+                    const Segment s = fl ? Segment{p0, p1} : Segment{p1, p0};
+                    if (seen.insert({key(s.a), key(s.b)}).second)
+                        m.segments.push_back(s);
+                }
+            }
+        }
+    }
+
+    std::vector<Vec2> triangulate(const std::vector<Vec2>& poly)
+    {
+        std::vector<Vec2> out;
+        const int n = static_cast<int>(poly.size());
+        if (n < 3) return out;
+        float area = 0.f;
+        for (int i = 0; i < n; ++i)
+            area += det(poly[i], poly[(i + 1) % n]);
+        std::vector<int> v(n);
+        for (int i = 0; i < n; ++i) v[i] = area > 0.f ? i : n - 1 - i;   // det > 0 za "ispupcene" uglove
+
+        auto inside_tri = [](Vec2 p, Vec2 a, Vec2 b, Vec2 c) {
+            const float d1 = det(b - a, p - a), d2 = det(c - b, p - b), d3 = det(a - c, p - c);
+            return d1 >= 0.f && d2 >= 0.f && d3 >= 0.f;
+        };
+        while (v.size() > 3)
+        {
+            const int m = static_cast<int>(v.size());
+            bool cut = false;
+            for (int i = 0; i < m && !cut; ++i)
+            {
+                const int ia = v[(i + m - 1) % m], ib = v[i], ic = v[(i + 1) % m];
+                const Vec2 a = poly[ia], b = poly[ib], c = poly[ic];
+                if (det(b - a, c - a) <= 1e-9f) continue;        // konkavan ili ravan ugao
+                bool ear = true;
+                for (int j = 0; j < m && ear; ++j)
+                {
+                    const int q = v[j];
+                    if (q == ia || q == ib || q == ic) continue;
+                    if (inside_tri(poly[q], a, b, c)) ear = false;
+                }
+                if (!ear) continue;
+                out.push_back(a); out.push_back(b); out.push_back(c);
+                v.erase(v.begin() + i);
+                cut = true;
+            }
+            if (!cut) return out;   // samopresijecajuci ili degenerisan poligon
+        }
+        out.push_back(poly[v[0]]); out.push_back(poly[v[1]]); out.push_back(poly[v[2]]);
+        return out;
+    }
+
     bool rasterize(const PolyMap& pm, Map& out, std::string& err)
     {
         if (!(pm.width > 0.f && pm.height > 0.f)) { err = "velicina mape mora biti > 0"; return false; }
@@ -316,6 +460,13 @@ namespace crowd
         m.spawn.assign(n, 0);
         m.goal.assign(n, 0);
 
+        m.exact = true;
+        for (const PolyShape& s : pm.shapes)
+        {
+            if (s.kind == PolyKind::Space)    m.free_polys.push_back(s.pts);
+            if (s.kind == PolyKind::Obstacle) m.obstacle_polys.push_back(s.pts);
+        }
+
         std::size_t nfree = 0, nspawn = 0, ngoal = 0;
         for (int cy = 0; cy < m.h; ++cy)
             for (int cx = 0; cx < m.w; ++cx)
@@ -346,7 +497,7 @@ namespace crowd
         if (nspawn == 0) { err = "start oblast ne pokriva nijednu slobodnu celiju"; return false; }
         if (ngoal == 0)  { err = "ciljna oblast ne pokriva nijednu slobodnu celiju"; return false; }
 
-        buildSegments(m);
+        buildExactSegments(m);
         out = std::move(m);
         return true;
     }

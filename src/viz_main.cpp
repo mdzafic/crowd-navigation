@@ -12,6 +12,7 @@
 #include "map.hpp"
 #include "metrics.hpp"
 #include "raylib.h"
+#include "rlgl.h"
 #include "sim.hpp"
 #include "scenario.hpp"
 #include "navfield.hpp"
@@ -130,6 +131,14 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
         : make_antipodal_disk(n, p);
     const Map* mp = map_sim ? &map : nullptr;
     Sim sim(sc.agents, sc.world, p, mp);
+
+    // mapa sa tacnim zidovima (iz poligona): crta se tacan oblik, ne celije
+    rlDisableBackfaceCulling();
+    std::vector<Vec2> free_tris, obst_tris;
+    for (const auto& poly : map.free_polys)
+        for (const Vec2& v : triangulate(poly)) free_tris.push_back(v);
+    for (const auto& poly : map.obstacle_polys)
+        for (const Vec2& v : triangulate(poly)) obst_tris.push_back(v);
 
     float min_x = sc.world.min_x, max_x = sc.world.max_x;
     float min_y = sc.world.min_y, max_y = sc.world.max_y;
@@ -492,9 +501,20 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
         ClearBackground({18, 18, 24, 255});
         BeginMode2D(cam);
 
+        if (show_map && map.exact)
+        {
+            const Color free_c = {45, 47, 58, 255}, wall_c = {20, 20, 26, 255};
+            DrawRectangleV({0.f, 0.f}, {map.widthWorld(), map.heightWorld()}, wall_c);
+            for (std::size_t k = 0; k + 2 < free_tris.size(); k += 3)
+                DrawTriangle({free_tris[k].x, free_tris[k].y}, {free_tris[k + 1].x, free_tris[k + 1].y},
+                             {free_tris[k + 2].x, free_tris[k + 2].y}, free_c);
+            for (std::size_t k = 0; k + 2 < obst_tris.size(); k += 3)
+                DrawTriangle({obst_tris[k].x, obst_tris[k].y}, {obst_tris[k + 1].x, obst_tris[k + 1].y},
+                             {obst_tris[k + 2].x, obst_tris[k + 2].y}, wall_c);
+        }
         if (show_map)
         {
-            for (int cy = 0; cy < map.h; ++cy)
+            for (int cy = 0; !map.exact && cy < map.h; ++cy)
                 for (int cx = 0; cx < map.w; ++cx)
                 {
                     const std::size_t i = static_cast<std::size_t>(cy) * map.w + cx;

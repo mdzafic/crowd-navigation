@@ -48,11 +48,24 @@ namespace crowd
         s.world = {-L, -L, L, L};
         return s;
     }
+    namespace
+    {
+        // Mapa sa tacnim zidovima: centar slobodne celije moze biti blizi kosom
+        // zidu od radijusa agenta -> agent tu ne moze stajati. (Kod .txt mapa
+        // je uvijek false, pa se raspored ne mijenja.)
+        bool too_close(const Map& m, int cell, const Params& p)
+        {
+            if (!m.exact) return false;
+            const float x = (cell % m.w + 0.5f) * m.cell, y = (cell / m.w + 0.5f) * m.cell;
+            return m.blocked(x, y, p.radius);
+        }
+    }
+
     Scenario make_map_scenario(const Map& m, std::size_t n, const Params& p, std::uint64_t seed)
     {
         std::vector<int> free_cells;
         for (int i = 0; i < m.w * m.h; ++i)
-            if (!m.wall[i]) free_cells.push_back(i);
+            if (!m.wall[i] && !too_close(m, i, p)) free_cells.push_back(i);
         n = std::min(n, free_cells.size());
 
         std::mt19937_64 rng(seed);
@@ -93,7 +106,7 @@ namespace crowd
         std::vector<int> sc, gc;
         for (int i = 0; i < m.w * m.h; ++i)
         {
-            if (m.wall[i]) continue;
+            if (m.wall[i] || too_close(m, i, p)) continue;
             if (m.spawn[i]) sc.push_back(i);
             if (m.goal[i])  gc.push_back(i);
         }
@@ -147,7 +160,7 @@ namespace crowd
                     {
                         const int i = cy * m->w + cx;
                         const float px = (cx + 0.5f) * m->cell, py = (cy + 0.5f) * m->cell;
-                        if (!m->wall[i] && px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1)
+                        if (!m->wall[i] && !too_close(*m, i, p) && px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1)
                             v.push_back(i);
                     }
                 for (std::size_t i = v.size(); i > 1; --i)   // Fisher-Yates kao u make_map_scenario

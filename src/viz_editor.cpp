@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "raylib.h"
+#include "rlgl.h"
 
 using namespace crowd;
 
@@ -26,6 +27,14 @@ namespace
     };
 
     Vector2 rv(Vec2 v) { return {v.x, v.y}; }
+
+    // lista trouglova iz triangulate() (backface culling je iskljucen, pa
+    // orijentacija trougla nije bitna)
+    void draw_tris(const std::vector<Vec2>& t, Color c)
+    {
+        for (std::size_t i = 0; i + 2 < t.size(); i += 3)
+            DrawTriangle(rv(t[i]), rv(t[i + 1]), rv(t[i + 2]), c);
+    }
 
     struct KeyItem { const char* key; const char* label; int state; };   // state -1 = komanda
 
@@ -65,6 +74,7 @@ namespace
 EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
 {
     SetExitKey(KEY_NULL);   // ESC = odustani od poligona koji se crta, ne zatvara prozor
+    rlDisableBackfaceCulling();
     {
         std::string name = save_path;
         const std::size_t slash = name.find_last_of("/\\");
@@ -77,7 +87,9 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
 
     int kind = static_cast<int>(PolyKind::Space);
     std::vector<Vec2> cur;                 // poligon koji se upravo crta
-    bool show_raster = true, show_grid = true, show_segments = false;
+    // P: prikaz celija navigacijske mreze umjesto poligona (zidovi su i dalje tacne linije)
+    bool show_raster = false, show_grid = true, show_segments = false;
+    std::vector<std::vector<Vec2>> tris;   // triangulacija svakog oblika (za popunu)
 
     Map raster;                            // pregled: kako ce simulacija vidjeti mapu
     std::string raster_err;
@@ -95,7 +107,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
                 {"BACKSPACE", "ponisti", -1}, {"DEL", "obrisi oblik", -1},
                 {"ESC", "odustani", -1}, {"1-4", "vrsta", -1},
                 {"SHIFT", "bez poravnanja", -1}, {"CTRL+S", "snimi", -1},
-                {"N", "obrisi sve", -1}, {"P", "pregled", show_raster ? 1 : 0},
+                {"N", "obrisi sve", -1}, {"P", "celije", show_raster ? 1 : 0},
                 {"G", "mreza", show_grid ? 1 : 0}, {"L", "zidovi", show_segments ? 1 : 0},
                 {"F5/SPACE", "simuliraj", -1}, {"RMB+povuci", "pan", -1}, {"tocak", "zoom", -1},
                 {"HOME", "kamera", -1}};
@@ -150,6 +162,8 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         if (dirty)
         {
             dirty = false;
+            tris.clear();
+            for (const PolyShape& s : pm.shapes) tris.push_back(triangulate(s.pts));
             any_spawn = any_goal = false;
             for (const PolyShape& s : pm.shapes)
             {
@@ -313,7 +327,24 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         const float px = 1.f / cam.zoom;   // 1 piksel u metrima
 
         DrawRectangleV({0.f, 0.f}, {W, H}, {26, 27, 34, 255});
-        if (show_raster && raster_err.empty())
+        if (!show_raster)
+        {
+            // tacan oblik: prostor svijetlo, prepreke boja pozadine, start/cilj providno
+            const PolyKind order[] = {PolyKind::Space, PolyKind::Obstacle, PolyKind::Spawn, PolyKind::Goal};
+            for (const PolyKind k : order)
+                for (std::size_t s = 0; s < pm.shapes.size() && s < tris.size(); ++s)
+                {
+                    if (pm.shapes[s].kind != k) continue;
+                    const Color col = k == PolyKind::Space    ? Color{52, 56, 72, 255}
+                                    : k == PolyKind::Obstacle ? Color{26, 27, 34, 255}
+                                    : Fade(KINDS[static_cast<int>(k)].col, 0.22f);
+                    draw_tris(tris[s], col);
+                }
+            if (show_segments && raster_err.empty())
+                for (const Segment& s : raster.segments)
+                    DrawLineV(rv(s.a), rv(s.b), YELLOW);
+        }
+        else if (raster_err.empty())
         {
             const float c = raster.cell;
             for (int cy = 0; cy < raster.h; ++cy)

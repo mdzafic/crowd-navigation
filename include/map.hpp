@@ -25,6 +25,14 @@ namespace crowd
         std::vector<std::uint8_t> goal;     // w*h, 1 = G
         std::vector<Segment> segments;      // granice zidova
 
+        // Tacni zidovi (mapa iz poligona, vidi rasterize): slobodan prostor je
+        // unija free_polys minus unija obstacle_polys, segments su tacne ivice
+        // tog prostora, a blocked() racuna geometrijski. Mreza celija (wall)
+        // tada sluzi samo navigacijskim poljima i rasporedu agenata.
+        bool exact = false;
+        std::vector<std::vector<Vec2>> free_polys, obstacle_polys;
+        bool freeAt(float x, float y) const noexcept;   // tacka u slobodnom prostoru
+
         bool isWall(int cx, int cy) const noexcept;     // izvan mape = zid
         bool blocked(float x, float y) const noexcept;  // koordinate -> æelija
         bool blocked(float x, float y, float r) const noexcept;  // krug radijusa r sijeèe zid
@@ -84,5 +92,12 @@ namespace crowd
     // Space poligonu i ni u jednom Obstacle poligonu. S (G) celije = slobodne
     // celije u Spawn (Goal) poligonima; bez Spawn (Goal) poligona sve slobodne
     // celije su S (G). Rub mape je zid i dobija segmente kao i ostali zidovi.
+    // Mapa iz rasterize ima exact = true: zidovi u simulaciji su tacne linije
+    // poligona, a celije sluze samo za navigacijska polja.
     bool rasterize(const PolyMap& pm, Map& out, std::string& err);
+
+    // Triangulacija jednostavnog poligona (ear clipping), za iscrtavanje.
+    // Vraca listu trouglova (po 3 tacke); za samopresijecajuci poligon moze
+    // vratiti samo dio trouglova.
+    std::vector<Vec2> triangulate(const std::vector<Vec2>& poly);
 }

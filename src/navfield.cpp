@@ -321,6 +321,25 @@ namespace crowd
                 const float wt = (i ? tx : 1.f - tx) * (j ? ty : 1.f - ty);
                 sx += dx * wt; sy += dy * wt; ws += wt;
             }
+        // Kod mape sa tacnim zidovima agent moze biti u celiji ciji je centar
+        // u zidu (uz kosi zid), a sva 4 okolna centra nevalidna. Tada ide prema
+        // centru najblize validne celije u okolini 5x5. Kod .txt mapa agent je
+        // uvijek u slobodnoj celiji, pa se ovo tamo ne desava.
+        if (ws <= 0.f && (cx < 0 || cy < 0 || cx >= w_ || cy >= h_ || free_idx_[cy * w_ + cx] < 0))
+        {
+            float best = INF;
+            for (int j = -2; j <= 2; ++j)
+                for (int i = -2; i <= 2; ++i)
+                {
+                    const int ccx = cx + i, ccy = cy + j;
+                    if (ccx < 0 || ccy < 0 || ccx >= w_ || ccy >= h_) continue;
+                    float dx, dy;
+                    if (!dir_at(t, ccy * w_ + ccx, dx, dy)) continue;
+                    const float px = (ccx + 0.5f) * cell_ - x, py = (ccy + 0.5f) * cell_ - y;
+                    const float d2 = px * px + py * py;
+                    if (d2 < best) { best = d2; sx = px; sy = py; ws = 1.f; }
+                }
+        }
         const float l = std::sqrt(sx * sx + sy * sy);
         if (ws <= 0.f || l < 1e-6f) return false;
         ox = sx / l; oy = sy / l;
