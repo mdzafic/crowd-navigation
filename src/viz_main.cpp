@@ -354,6 +354,10 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     bool panning = false;
 
     ViewerExit exit_to = ViewerExit::Quit;
+    // dugme "Uredi mapu" u gornjoj traci (samo za mape iz editora / .poly)
+    auto edit_btn = [&]() -> Rectangle {
+        return {GetScreenWidth() - 470.f, 10.f, 190.f, 38.f};
+    };
     while (!WindowShouldClose())
     {
         if (job && job->done.load(std::memory_order_acquire)) finish_job();
@@ -414,7 +418,12 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
 
         // ---- ulaz ----
         if (!typing) {
-        if (cfg.drawn && IsKeyPressed(KEY_M)) { exit_to = ViewerExit::Editor; break; }
+        if (cfg.drawn && (IsKeyPressed(KEY_M) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+                          CheckCollisionPointRec(GetMousePosition(), edit_btn()))))
+        {
+            exit_to = ViewerExit::Editor;
+            break;
+        }
         if (IsKeyPressed(KEY_ENTER) && show_panel) regenerate();
         if (IsKeyPressed(KEY_E) && !map_mode)
         {
@@ -670,6 +679,16 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
             const char* min_txt = std::isfinite(min_d) ? TextFormat("%.2f", min_d)
                                 : a.size() < 2 ? "-" : TextFormat("> %.1f", stat_range);
             DrawRectangle(0, 0, sw, 58, bar_bg);
+            if (cfg.drawn)
+            {
+                const Rectangle r = edit_btn();
+                const bool h = CheckCollisionPointRec(GetMousePosition(), r);
+                DrawRectangleRec(r, h ? Color{70, 110, 200, 255} : Color{50, 80, 160, 255});
+                DrawRectangleLinesEx(r, 1.f, Color{120, 130, 160, 255});
+                const char* t = "Uredi mapu (M)";
+                DrawText(t, static_cast<int>(r.x + (r.width - MeasureText(t, 20)) / 2),
+                         static_cast<int>(r.y + (r.height - 20) / 2), 20, RAYWHITE);
+            }
             DrawText(TextFormat("t = %.1f s     korak %lld     brzina x%d",
                                 steps_done * p.dt, steps_done, steps_per_frame),
                      10, 8, 20, RAYWHITE);
@@ -851,7 +870,7 @@ int main(int argc, char** argv)
     if (!std::getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 64);
 #endif
     // --map <fajl>                    : samo prikaz mape (.txt ili .poly)
-    // --sim <fajl> [N]                : simulacija na mapi (.txt ili .poly)
+    // --sim <fajl> [N]                : simulacija na mapi (.txt ili .poly; .poly se moze urediti)
     // --draw [fajl.poly] [W H [N]]    : crtanje mape poligonima, F5 = simulacija
     // headon | [N]                    : scenariji bez mape
     const std::vector<std::string> args(argv, argv + argc);
@@ -860,6 +879,7 @@ int main(int argc, char** argv)
     Map map;
 
     bool draw = false;
+    bool start_in_editor = true;
     PolyMap pm;
     std::string poly_path = "maps/nacrtana.poly";
 
@@ -908,6 +928,20 @@ int main(int argc, char** argv)
             return 1;
         }
     }
+    else if (args.size() > 2 && args[1] == "--sim" && args[2].ends_with(".poly"))
+    {
+        // .poly mapa: simulacija odmah, a "Uredi mapu" / M otvara editor
+        draw = true;
+        start_in_editor = false;
+        poly_path = args[2];
+        std::string err;
+        if (!PolyMap::load(poly_path, pm, err))
+        {
+            std::fprintf(stderr, "Greska pri ucitavanju mape: %s\n", err.c_str());
+            return 1;
+        }
+        cfg.n = args.size() > 3 ? std::strtoull(args[3].c_str(), nullptr, 10) : 200;
+    }
     else if (args.size() > 2 && (args[1] == "--map" || args[1] == "--sim"))
     {
         std::string err;
@@ -939,11 +973,16 @@ int main(int argc, char** argv)
         run_viewer(cfg);
     else
     {
-        // editor -> (F5) simulacija -> (M) editor -> ...
-        while (run_map_editor(pm, poly_path) == EditorResult::Simulate)
+        // editor -> (F5 / dugme) simulacija -> (M / dugme) editor -> ...
+        for (bool editor = start_in_editor;; editor = true)
         {
+            if (editor && run_map_editor(pm, poly_path) == EditorResult::Quit) break;
             std::string err;
-            if (!rasterize(pm, map, err)) continue;   // editor vec provjerava, ovo je samo osigurac
+            if (!rasterize(pm, map, err))
+            {
+                if (!editor) std::fprintf(stderr, "Greska u mapi: %s\n", err.c_str());
+                continue;   // nazad u editor da se ispravi
+            }
             cfg.map = &map;
             cfg.drawn = true;
             cfg.title = title0 + " \xE2\x80\x94 " + map_name(poly_path);

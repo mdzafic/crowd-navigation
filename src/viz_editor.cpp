@@ -97,7 +97,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
                 {"SHIFT", "bez poravnanja", -1}, {"CTRL+S", "snimi", -1},
                 {"N", "obrisi sve", -1}, {"P", "pregled", show_raster ? 1 : 0},
                 {"G", "mreza", show_grid ? 1 : 0}, {"L", "zidovi", show_segments ? 1 : 0},
-                {"F5", "simuliraj", -1}, {"RMB+povuci", "pan", -1}, {"tocak", "zoom", -1},
+                {"F5/SPACE", "simuliraj", -1}, {"RMB+povuci", "pan", -1}, {"tocak", "zoom", -1},
                 {"HOME", "kamera", -1}};
     };
     build_keys();
@@ -166,6 +166,15 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         const bool over_hud = mouse.y < HUD_TOP || mouse.y > GetScreenHeight() - bar_h;
         const bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
         const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+
+        // dugmad u gornjoj traci (desno): [Snimi] [Pokreni simulaciju]
+        const float sw_f = static_cast<float>(GetScreenWidth());
+        const Rectangle sim_btn  = {sw_f - 230.f, 8.f, 220.f, HUD_TOP - 16.f};
+        const Rectangle save_btn = {sim_btn.x - 130.f, 8.f, 120.f, HUD_TOP - 16.f};
+        const bool lmb = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        if (lmb && CheckCollisionPointRec(mouse, save_btn)) save();
+        const bool want_sim = IsKeyPressed(KEY_F5) || IsKeyPressed(KEY_SPACE) ||
+                              (lmb && CheckCollisionPointRec(mouse, sim_btn));
 
         // tacka pod misem: poravnata na mrezu (osim uz SHIFT) i unutar mape
         const Vector2 mw = GetScreenToWorld2D(mouse, cam);
@@ -282,7 +291,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
                 cam.offset = {v.x + v.width / 2.f, v.y + v.height / 2.f};
             }
         }
-        if (IsKeyPressed(KEY_F5))
+        if (want_sim)
         {
             if (!cur.empty() && !close_polygon()) cur.clear();
             std::string err;
@@ -421,6 +430,16 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
             DrawText(msg.c_str(), sw / 2 - w / 2, y, fs,
                      msg_bad ? Color{255, 140, 90, 255} : Color{255, 214, 90, 255});
         }
+        auto button = [&](Rectangle r, const char* text, Color base, Color hover) {
+            const bool h = CheckCollisionPointRec(mouse, r);
+            DrawRectangleRec(r, h ? hover : base);
+            DrawRectangleLinesEx(r, 1.f, Color{120, 130, 160, 255});
+            const int fs = 20, w = MeasureText(text, fs);
+            DrawText(text, static_cast<int>(r.x + (r.width - w) / 2),
+                     static_cast<int>(r.y + (r.height - fs) / 2), fs, RAYWHITE);
+        };
+        button(save_btn, "Snimi", Color{40, 42, 56, 255}, Color{60, 64, 84, 255});
+        button(sim_btn, "Pokreni simulaciju", Color{50, 80, 160, 255}, Color{70, 110, 200, 255});
         key_bar(keys, true);
         EndDrawing();
     }

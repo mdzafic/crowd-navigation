@@ -153,7 +153,7 @@ Skripta pokreće `build\crowd_bench.exe` i rezultate sprema u `results\bench.csv
 ```bash
 ./build/crowd_viz                          # antipodalni disk, 500 agenata
 ./build/crowd_viz --sim maps/labirint.txt 200
-./build/crowd_viz --sim maps/primjer.poly 150
+./build/crowd_viz --sim maps/moja.poly 150    # .poly mapa: simulacija, a "Uredi mapu" otvara editor
 ./build/crowd_viz --draw                   # nova mapa 60 x 40 m, snima se u maps/nacrtana.poly
 ./build/crowd_viz --draw maps/moja.poly 80 50 300   # fajl, širina, visina [m], broj agenata
 ```
@@ -167,7 +167,7 @@ U modu `--draw` oblik prostora se zadaje ručno: klikom se dodaju tačke, svaka 
 | `3` | start | oblast iz koje agenti kreću (bez nje: cijeli prostor) |
 | `4` | cilj | oblast u koju agenti idu (bez nje: cijeli prostor) |
 
-Tačke se poravnavaju na mrežu ćelija (`SHIFT` = bez poravnanja). `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, `CTRL+S` snima, a `F5` snima i pokreće simulaciju. Iz simulacije se tipkom `M` vraća u editor. Pozadina editora prikazuje kako će simulacija vidjeti mapu: poligoni se pretvaraju u mrežu ćelija (centar ćelije unutar prostora, a van prepreka = slobodna ćelija), pa su kosi zidovi stepenasti.
+Tačke se poravnavaju na mrežu ćelija (`SHIFT` = bez poravnanja). `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, dugme **Snimi** (ili `CTRL+S`) snima, a dugme **Pokreni simulaciju** (ili `SPACE` / `F5`) snima i odmah pokreće simulaciju u istom prozoru. Iz simulacije dugme **Uredi mapu** (ili `M`) vraća u editor, pa se mapa može mijenjati i ponovo pokretati bez gašenja programa. Pozadina editora prikazuje kako će simulacija vidjeti mapu: poligoni se pretvaraju u mrežu ćelija (centar ćelije unutar prostora, a van prepreka = slobodna ćelija), pa su kosi zidovi stepenasti.
 
 Format `.poly` fajla je običan tekst, pa se mapa može napisati i ručno:
 
