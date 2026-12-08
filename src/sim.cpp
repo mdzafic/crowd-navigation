@@ -130,6 +130,115 @@ namespace crowd
         orca_line_buffers_.resize(static_cast<std::size_t>(max_threads()) * stride);
         wall_line_buffers_.resize(
             static_cast<std::size_t>(max_threads()) * map_->segments.size());
+
+        // EXP-014: SoA kopija segmenata za SIMD filter zidova.
+        const std::size_t segment_count = map_->segments.size();
+        walls_.ax.resize(segment_count);
+        walls_.ay.resize(segment_count);
+        walls_.ex.resize(segment_count);
+        walls_.ey.resize(segment_count);
+        walls_.len2.resize(segment_count);
+        for (std::size_t s = 0; s < segment_count; ++s)
+        {
+            const Segment& segment = map_->segments[s];
+            const Vec2 edge = segment.b - segment.a;
+            const float edgeLengthSq = lengthSq(edge);
+            walls_.ax[s] = segment.a.x;
+            walls_.ay[s] = segment.a.y;
+            // Degenerisan segment (stara petlja: t = 0 -> najbliza tacka = a):
+            // edge = 0 i len2 = 1 daju t = +-0, pa a + 0*t == a do bita.
+            // Tako u SIMD petlji nema uslova (select sa -ftrapping-math GCC
+            // ne vektorizira).
+            const bool degenerate = !(edgeLengthSq > 1.0e-12f);
+            walls_.ex[s] = degenerate ? 0.0f : edge.x;
+            walls_.ey[s] = degenerate ? 0.0f : edge.y;
+            walls_.len2[s] = degenerate ? 1.0f : edgeLengthSq;
+        }
+    }
+
+    // Zidna ORCA ograničenja za agenta na poziciji `position`: za svaki
+    // segment najbliža tačka, i ako je unutar dometa -> jedna linija.
+    // Stara (skalarna) verzija, baseline za EXP-014.
+    int Sim::collect_wall_lines(Vec2 position, Vec2 velocity, Line* wall_lines) const
+    {
+        const float wallRange = p_.radius + p_.v_max * p_.horizon_T;
+        const float wallRangeSq = wallRange * wallRange;
+        int wallCount = 0;
+
+        for (const Segment& segment : map_->segments)
+        {
+            const Vec2 edge = segment.b - segment.a;
+            const float edgeLengthSq = lengthSq(edge);
+
+            float t = 0.0f;
+
+            if (edgeLengthSq > 1.0e-12f)
+                t = std::clamp(
+                    dot(position - segment.a, edge) / edgeLengthSq,
+                    0.0f, 1.0f);
+
+            const Vec2 closest = segment.a + edge * t;
+
+            if (lengthSq(position - closest) <= wallRangeSq)
+            {
+                wall_lines[static_cast<std::size_t>(wallCount++)] =
+                    makeWallOrcaLine(
+                        position, velocity, p_.radius,
+                        segment.a, segment.b,
+                        p_.horizon_T, p_.dt);
+            }
+        }
+        return wallCount;
+    }
+
+    // EXP-014: isti filter u dva koraka.
+    //  1) SIMD petlja nad blokom segmenata (SoA, bez grananja: if/clamp postaju
+    //     maske/min/max) racuna d2 do najblize tacke u mali bafer na steku;
+    //  2) skalarna petlja pravi ORCA liniju samo za segmente u dometu, istim
+    //     redom kao stara verzija.
+    // Izrazi i redoslijed operacija su isti kao u collect_wall_lines, pa su d2
+    // i izbor segmenata identicni (bez FMA kontrakcije; vidi openmp-log EXP-014).
+    int Sim::collect_wall_lines_simd(Vec2 position, Vec2 velocity, Line* wall_lines) const
+    {
+        const float wallRange = p_.radius + p_.v_max * p_.horizon_T;
+        const float wallRangeSq = wallRange * wallRange;
+        const float px = position.x, py = position.y;
+        const int segment_count = static_cast<int>(walls_.ax.size());
+        const float* const ax = walls_.ax.data();
+        const float* const ay = walls_.ay.data();
+        const float* const ex = walls_.ex.data();
+        const float* const ey = walls_.ey.data();
+        const float* const len2 = walls_.len2.data();
+        int wallCount = 0;
+
+        constexpr int B = 64;
+        alignas(64) float d2[B];
+        for (int s0 = 0; s0 < segment_count; s0 += B)
+        {
+            const int m = std::min(B, segment_count - s0);
+#pragma omp simd
+            for (int j = 0; j < m; ++j)
+            {
+                const int s = s0 + j;
+                const float rx = px - ax[s], ry = py - ay[s];
+                float t = (rx * ex[s] + ry * ey[s]) / len2[s];
+                // = std::clamp(t, 0, 1): max(t,0) = (t<0 ? 0 : t), min(x,1) = (1<x ? 1 : x);
+                // ovaj oblik GCC pretvara u vmaxps/vminps (ugnijezdeni ?: ne vektorizira)
+                t = std::min(std::max(t, 0.0f), 1.0f);
+                const float cx = ax[s] + ex[s] * t, cy = ay[s] + ey[s] * t;
+                const float dx = px - cx, dy = py - cy;
+                d2[j] = dx * dx + dy * dy;
+            }
+            for (int j = 0; j < m; ++j)
+            {
+                if (d2[j] > wallRangeSq) continue;
+                const Segment& segment = map_->segments[static_cast<std::size_t>(s0 + j)];
+                wall_lines[static_cast<std::size_t>(wallCount++)] =
+                    makeWallOrcaLine(position, velocity, p_.radius,
+                                     segment.a, segment.b, p_.horizon_T, p_.dt);
+            }
+        }
+        return wallCount;
     }
 
     void Sim::step(StepTimes* times)
@@ -345,32 +454,9 @@ namespace crowd
                 const Vec2 position{ cur_.x[i], cur_.y[i] };
                 const Vec2 velocity{ cur_.vx[i], cur_.vy[i] };
 
-                const float wallRange = p_.radius + p_.v_max * p_.horizon_T;
-                const float wallRangeSq = wallRange * wallRange;
-
-                for (const Segment& segment : map_->segments)
-                {
-                    const Vec2 edge = segment.b - segment.a;
-                    const float edgeLengthSq = lengthSq(edge);
-
-                    float t = 0.0f;
-
-                    if (edgeLengthSq > 1.0e-12f)
-                        t = std::clamp(
-                            dot(position - segment.a, edge) / edgeLengthSq,
-                            0.0f, 1.0f);
-
-                    const Vec2 closest = segment.a + edge * t;
-
-                    if (lengthSq(position - closest) <= wallRangeSq)
-                    {
-                        wall_lines[static_cast<std::size_t>(wallCount++)] =
-                            makeWallOrcaLine(
-                                position, velocity, p_.radius,
-                                segment.a, segment.b,
-                                p_.horizon_T, p_.dt);
-                    }
-                }
+                wallCount = simd_walls_
+                    ? collect_wall_lines_simd(position, velocity, wall_lines)
+                    : collect_wall_lines(position, velocity, wall_lines);
             }
 
             float vx, vy;

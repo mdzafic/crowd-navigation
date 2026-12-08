@@ -29,6 +29,8 @@ target_compile_options(crowd PUBLIC $<$<CONFIG:Release>:-O3>)
 if(CROWD_NATIVE)
   target_compile_options(crowd PUBLIC -march=native)
 endif()
+# EXP-014/015: `#pragma omp simd` radi i u buildu bez OpenMP niti.
+target_compile_options(crowd PUBLIC -fopenmp-simd)
 
 if(CROWD_REQUIRE_OPENMP)
   find_package(OpenMP REQUIRED COMPONENTS CXX)

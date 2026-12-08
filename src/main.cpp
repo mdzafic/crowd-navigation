@@ -6,6 +6,8 @@
 //                   su odvojene i mjere se posebno),
 //         --reorder <K> (EXP-011; 0 = iskljuceno),
 //         --parallel-grid-build (EXP-012; podrazumijevano iskljuceno),
+//         --simd-walls (EXP-014: SIMD filter zidova; podrazumijevano iskljuceno),
+//         --simd-knn (EXP-015: SIMD d2 u k_nearest; podrazumijevano iskljuceno),
 //         --measure-steps <broj> (podrazumijevano 100),
 //         --cross-flow (mapa: agenti polaze s obje strane i prelaze prolaz)
 #include <algorithm>
@@ -141,6 +143,8 @@ int main(int argc, char** argv)
     bool discard_first = false;
     bool cross_flow = false;
     bool parallel_grid_build = false;
+    bool simd_walls = false;   // EXP-014
+    bool simd_knn = false;     // EXP-015
     std::vector<std::string> a;
     a.push_back(argv[0]);
     for (int i = 1; i < argc; ++i)
@@ -171,6 +175,10 @@ int main(int argc, char** argv)
             cross_flow = true;
         else if (s == "--parallel-grid-build")
             parallel_grid_build = true;
+        else if (s == "--simd-walls")
+            simd_walls = true;
+        else if (s == "--simd-knn")
+            simd_knn = true;
         else
             a.push_back(s);
     }
@@ -348,7 +356,8 @@ int main(int argc, char** argv)
 
     std::printf("label=%s scenarij=%s, k=%zu, zagrijavanje %d koraka, mjereni koraci %d..%d, "
         "%d ponavljanja (medijana)%s, trazeno niti=%d, stvarno niti=%d, build=%s, "
-        "raspored=%s, faze 2+3=%s, reorder K=%zu, parallel_grid_build=%s\n"
+        "raspored=%s, faze 2+3=%s, reorder K=%zu, parallel_grid_build=%s, "
+        "simd_walls=%s, simd_knn=%s\n"
         "hardware: CPU=%s, fizicka_jezgra=%s, logicki_procesori=%s; "
         "compiler=%s %s; build_type=%s; OMP_NUM_THREADS=%s, "
         "OMP_PROC_BIND=%s, OMP_PLACES=%s\n",
@@ -358,6 +367,7 @@ int main(int argc, char** argv)
         requested_threads, actual_threads, build_mode, schedule.c_str(),
         fused ? "spojene" : "odvojene", reorder_interval,
         parallel_grid_build ? "on" : "off",
+        simd_walls ? "on" : "off", simd_knn ? "on" : "off",
         cpu_name.c_str(), physical_cores.c_str(),
         logical_processors.c_str(), compiler.c_str(), compiler_version.c_str(),
         build_type.c_str(), omp_num_threads_env.c_str(), omp_proc_bind.c_str(),
@@ -397,6 +407,8 @@ int main(int argc, char** argv)
                 : Sim(sc.agents, sc.world, p);
             sim.set_reorder_interval(reorder_interval);
             sim.set_parallel_grid_build(parallel_grid_build);
+            sim.set_simd_walls(simd_walls);
+            sim.set_simd_knn(simd_knn);
             const auto init_end = std::chrono::steady_clock::now();
             const double init_ms = std::chrono::duration<double, std::milli>(
                 init_end - init_start).count();

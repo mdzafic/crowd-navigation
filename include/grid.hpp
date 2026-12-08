@@ -83,6 +83,26 @@ namespace crowd
         std::size_t k_nearest(std::size_t self, float radius, std::size_t k,
                               std::int32_t* ids, float* d2s) const
         {
+            return simd_knn_ ? k_nearest_impl<true>(self, radius, k, ids, d2s)
+                             : k_nearest_impl<false>(self, radius, k, ids, d2s);
+        }
+
+        // EXP-015: true = d2 svih kandidata jedne celije racuna se SIMD petljom
+        // u mali bafer, pa se tek onda serijski umece u top-k. Ista formula
+        // (dx*dx + dy*dy) -> isti d2 -> rezultat bit-identican.
+        void set_simd_knn(bool enabled) noexcept { simd_knn_ = enabled; }
+        bool simd_knn() const noexcept { return simd_knn_; }
+
+        const std::vector<std::int32_t>& cell_start() const noexcept { return cell_start_; }
+        const std::vector<std::int32_t>& sorted_ids() const noexcept { return sorted_ids_; }
+
+        static constexpr int MAX_REACH = 8;
+
+    private:
+        template <bool Simd>
+        std::size_t k_nearest_impl(std::size_t self, float radius, std::size_t k,
+                                   std::int32_t* ids, float* d2s) const
+        {
             if (k == 0) return 0;
             const float xi = sx_[pos_of_[self]], yi = sy_[pos_of_[self]];
             const std::int32_t self_pos = pos_of_[self];
@@ -124,18 +144,17 @@ namespace crowd
                 if (b > thr) continue;
                 const int c = (cy + off.dy) * W_ + (cx + off.dx);
                 const std::int32_t e = cell_start_[c + 1];
-                for (std::int32_t p = cell_start_[c]; p < e; ++p)
-                {
-                    const float dx = sx_[p] - xi, dy = sy_[p] - yi;
-                    const float d2 = dx * dx + dy * dy;
+
+                // Umetanje jednog kandidata (pozicija p, udaljenost d2) u top-k.
+                auto consider = [&](std::int32_t p, float d2) {
 #ifdef CROWD_DIAG
                     g_cand.fetch_add(1, std::memory_order_relaxed);
 #endif
                     // Pun top-k: prihvati samo ako je (d2,p) < (d2 k-tog, p k-tog).
                     // Nepun: prihvati sve u radijusu. Oba slucaja: d2 <= thr.
-                    if (d2 > thr) continue;
-                    if (count == k && !(d2 < d2s[k - 1] || p < ids[k - 1])) continue;
-                    if (p == self_pos) continue;
+                    if (d2 > thr) return;
+                    if (count == k && !(d2 < d2s[k - 1] || p < ids[k - 1])) return;
+                    if (p == self_pos) return;
 #ifdef CROWD_DIAG
                     g_inserted.fetch_add(1, std::memory_order_relaxed);
 #endif
@@ -149,6 +168,36 @@ namespace crowd
                     d2s[q] = d2;
                     ids[q] = p;
                     if (count == k) thr = d2s[k - 1];
+                };
+
+                if constexpr (Simd)
+                {
+                    // EXP-015: 1) SIMD: d2 za blok kandidata (uzastopni sx_/sy_,
+                    // bez grananja); 2) serijski: prag i umetanje kao ranije.
+                    constexpr std::int32_t B = 32;
+                    alignas(64) float dd[B];
+                    for (std::int32_t p0 = cell_start_[c]; p0 < e; p0 += B)
+                    {
+                        const std::int32_t m = std::min(B, e - p0);
+                        const float* px = sx_.data() + p0;
+                        const float* py = sy_.data() + p0;
+#pragma omp simd
+                        for (std::int32_t j = 0; j < m; ++j)
+                        {
+                            const float dx = px[j] - xi, dy = py[j] - yi;
+                            dd[j] = dx * dx + dy * dy;
+                        }
+                        for (std::int32_t j = 0; j < m; ++j)
+                            consider(p0 + j, dd[j]);
+                    }
+                }
+                else
+                {
+                    for (std::int32_t p = cell_start_[c]; p < e; ++p)
+                    {
+                        const float dx = sx_[p] - xi, dy = sy_[p] - yi;
+                        consider(p, dx * dx + dy * dy);
+                    }
                 }
               }
             }
@@ -156,12 +205,6 @@ namespace crowd
             return count;
         }
 
-        const std::vector<std::int32_t>& cell_start() const noexcept { return cell_start_; }
-        const std::vector<std::int32_t>& sorted_ids() const noexcept { return sorted_ids_; }
-
-        static constexpr int MAX_REACH = 8;
-
-    private:
         int clamp_x(int c) const noexcept { return c < 0 ? 0 : (c >= W_ ? W_ - 1 : c); }
         int clamp_y(int c) const noexcept { return c < 0 ? 0 : (c >= H_ ? H_ - 1 : c); }
 
@@ -180,6 +223,7 @@ namespace crowd
         std::vector<std::int32_t> pos_of_;      // [n]     ID agenta -> pozicija
         std::vector<float> sx_, sy_;            // [n]     pozicije u redoslijedu sorted_ids_
         bool parallel_build_ = false;
+        bool simd_knn_ = false;                 // EXP-015
         std::vector<std::int32_t> thread_hist_; // [thread][cell], reused by parallel build
     };
 }

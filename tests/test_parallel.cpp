@@ -49,6 +49,7 @@ namespace
 #endif
         int chunk;
         bool fused;         // EXP-009: faze 2 i 3 spojene ili odvojene
+        bool simd = false;  // EXP-014/015: SIMD filter zidova + SIMD d2 u k_nearest
     };
 
     struct RunResult
@@ -74,11 +75,15 @@ namespace
         { 1, "static",     omp_sched_static,  0,  true },
         { 4, "dynamic,64", omp_sched_dynamic, 64, true },
         { 8, "dynamic,1",  omp_sched_dynamic, 1,  true },
+        { 1, "static",     omp_sched_static,  0,  false, true },
+        { 4, "dynamic,64", omp_sched_dynamic, 64, false, true },
+        { 8, "dynamic,1",  omp_sched_dynamic, 1,  true,  true },
     };
 #else
     const Config configs[] = {
         { 1, "serijski", 0, 0, false },
         { 1, "serijski", 0, 0, true },
+        { 1, "serijski", 0, 0, false, true },
     };
 #endif
 
@@ -100,6 +105,8 @@ namespace
             omp_set_num_threads(cfg.threads);
 #endif
         sim.set_fused(cfg.fused);
+        sim.set_simd_walls(cfg.simd);
+        sim.set_simd_knn(cfg.simd);
         sim.set_reorder_interval(reorder_interval);
         const std::size_t n = sc.agents.size();
         std::uint64_t h = 1469598103934665603ull;
@@ -177,9 +184,9 @@ namespace
             if (first) { ref = h; first = false; }
             const bool same = (h == ref);
             ok = ok && same && result.valid;
-            std::printf("%-20s N=%-6zu K=%-3zu niti=%d %-11s %-8s hash=%016llx  %s\n", name,
+            std::printf("%-20s N=%-6zu K=%-3zu niti=%d %-11s %-8s %-4s hash=%016llx  %s\n", name,
                         sc.agents.size(), reorder_interval, cfg.threads, cfg.name,
-                        cfg.fused ? "spojene" : "odvojene",
+                        cfg.fused ? "spojene" : "odvojene", cfg.simd ? "simd" : "",
                         static_cast<unsigned long long>(h),
                         result.valid && same ? "OK" :
                             !result.valid ? "NEISPRAVAN ID/REORDER" :

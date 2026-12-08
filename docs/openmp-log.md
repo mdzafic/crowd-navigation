@@ -487,3 +487,80 @@ Sa 6 na 12 niti vrijeme je smanjeno za 22.0% (1.282x ubrzanje), ali dodatne niti
 
 **Provjera:** Release OpenMP build uspjesan; svih 8 CTest testova prolazi. Izlaz `test_parallel` nakon konacnih izmjena identican je izlazu prije faze 7 za disk, sortirane scenarije i mape.
 
+
+---
+
+## EXP-014 | 2026-12-08 | SIMD filter zidova (SoA segmenti + `#pragma omp simd`)
+
+**Verzija koda:** grana `openmp-simd` (iz `openmp-dodatno`, `8b25a59`). Izmjene: `include/sim.hpp`, `src/sim.cpp` (`collect_wall_lines`, `collect_wall_lines_simd`, SoA `walls_`), `src/main.cpp` (`--simd-walls`), `scripts/run_bench.ps1` (`-SimdWalls`), `tests/test_parallel.cpp`, `CMakeLists.txt` (`-fopenmp-simd`). Prekidač je podrazumijevano **isključen**, pa baseline ostaje isti kod.
+
+**Problem:** u fazi 3 svaki agent prolazi kroz **sve** segmente mape (najbliža tačka segmenta + provjera dometa). Mape imaju mnogo segmenata (`vrata` 156, `raskrsnica_mini` 494, `stubovi_mini` 1420, `labirint_mini` 1696, `labirint` 6054), pa je to N × S operacija po koraku. Stara petlja se ne vektorizira (`-fopt-info-vec-missed`: *unsupported control flow*): `if (edgeLengthSq > 1e-12)`, `std::clamp` i uslovni upis linije su grananja, a segmenti su AoS (`Segment{a, b}`).
+
+**Hipoteza:** filter je čista aritmetika s nezavisnim iteracijama. Ako se razdvoji od pravljenja ORCA linija i segmenti spreme kao SoA, AVX2 obrađuje 8 segmenata po instrukciji, pa bi ORCA na mapama trebala biti nekoliko puta brža. Rezultat treba ostati bit-identičan.
+
+**Promjena:**
+- `walls_` (SoA): `ax, ay, ex, ey, len2` (edge = b − a, len2 = |edge|²), računa se jednom u konstruktoru, istim izrazima kao u staroj petlji.
+- Filter u blokovima po 64 segmenta: (1) `#pragma omp simd` petlja računa d² do najbliže tačke u bafer na steku (`alignas(64) float d2[64]`); (2) skalarna petlja pravi `makeWallOrcaLine` samo za segmente u dometu, istim redom kao ranije.
+- Da bi GCC vektorizirao: `std::clamp` je zapisan kao `std::min(std::max(t, 0), 1)` (ista semantika za ne-NaN; postaje `vmaxps`/`vminps`). Uslov `len2 > 1e-12 ? t : 0` je izbačen iz petlje: uz podrazumijevani `-ftrapping-math` GCC ga ne pretvara u masku. Degenerisani segment se zato u SoA zapisuje kao `edge = 0`, `len2 = 1`, pa je `t = ±0` i najbliža tačka je `a`, bit-identično staroj grani `t = 0`.
+- Provjereno sa `-fopt-info-vec`: `loop vectorized using 32 byte vectors`.
+
+**Ispravnost:** `test_parallel` ima nove konfiguracije sa SIMD-om (1 nit static, 4 niti dynamic,64, 8 niti dynamic,1 + spojene faze) za disk, sortirani disk i sve tri mape. Svih 30 SIMD redova daje isti hash kao skalarni kod (uključujući EXP-006 golden hash na disku). Svih 8 CTest testova prolazi.
+
+**Parametri:** i5-8350U (4 jezgra / 8 niti), punjač priključen, GCC 16.2.0, Release `-O3 -march=native`; `dynamic,64`, zagrijavanje 20, mjerenje 21..120, 5 ponavljanja + 1 odbačeno, **dva kruga ABBA** (off, on, on, off), dakle 10 vrijednosti po varijanti; medijan. Oznake `EXP-014-off` / `EXP-014-on` u `results/bench.csv`.
+
+**Rezultati (ms/korak, medijan od 10):**
+
+| Mapa, N | Niti | ORCA off → on | ukupno off → on | promjena ukupno |
+|---|---:|---:|---:|---:|
+| `labirint_mini`, 600 | 1 | 5.440 → 1.561 | 5.722 → 1.803 | **−68.5%** (3.17x) |
+| `labirint_mini`, 600 | 4 | 2.264 → 0.735 | 2.488 → 0.931 | −62.6% |
+| `labirint_mini`, 600 | 8 | 2.066 → 0.752 | 2.281 → 0.971 | −57.4% |
+| `stubovi_mini`, 600 | 1 | 3.826 → 1.252 | 4.056 → 1.482 | **−63.5%** (2.74x) |
+| `stubovi_mini`, 600 | 4 | 1.821 → 0.624 | 2.033 → 0.821 | −59.6% |
+| `stubovi_mini`, 600 | 8 | 1.731 → 0.637 | 1.939 → 0.852 | −56.0% |
+| `vrata`, 460 | 1 | 0.833 → 0.622 | 1.148 → 0.952 | −17.1% |
+| `vrata`, 460 | 4 | 0.431 → 0.297 | 0.641 → 0.486 | −24.2% |
+| `vrata`, 460 | 8 | 0.365 → 0.303 | 0.558 → 0.505 | −9.6% |
+
+Rasponi se ne preklapaju ni u jednoj konfiguraciji `labirint_mini`/`stubovi_mini` (npr. `labirint_mini`, 1 nit: off 5.40–6.71, on 1.68–2.52 ms). Top-k se ne mijenja (razlike ±10% su šum).
+
+**Zapažanja:**
+- **Antipodalni disk nije mjeren namjerno:** nema mape (`map_ == nullptr`), a filter zidova je unutar `if (map_)` u `update_agent`, pa se na disku nijedna od dvije verzije ne izvršava i prekidač ne mijenja izvršeni kod. Bit-identičnost na disku je ipak provjerena u `test_parallel` (EXP-006 golden hash), a disk je mjeren u EXP-015.
+- Dobitak raste s brojem segmenata: `vrata` (156) ~1.2x, `stubovi_mini` (1420) 2.7x, `labirint_mini` (1696) 3.2x. Na velikim mapama (`labirint` 6054) očekuje se još više.
+- Petlja po zidovima je na mini mapama bila **većina** ORCA vremena: nakon SIMD-a ORCA sa 1 niti pada sa 5.4 na 1.6 ms.
+- Ubrzanje od niti je sada manje (labirint, 1 → 4 niti: 2.30x → 1.94x): računski dio koji se dobro dijelio među nitima se smanjio, pa veći udio imaju barijere, top-k i memorija.
+- Algoritamski je i dalje O(N × S). Sljedeći korak bi bila prostorna struktura za segmente (mreža zidova), pa SIMD samo nad segmentima u blizini.
+
+**Zaključak:** jasna dobit, 2.7–3.2x na `stubovi_mini`/`labirint_mini` sa 1 niti i 2.3–2.5x sa 4–8 niti, bit-identično. Preporuka: uključiti kao podrazumijevano.
+
+---
+
+## EXP-015 | 2026-12-08 | SIMD računanje d² u `k_nearest` (BEZ KORISTI)
+
+**Verzija koda:** grana `openmp-simd`, ista kao EXP-014. Izmjene: `include/grid.hpp` (`k_nearest_impl<Simd>`, `set_simd_knn`), `include/sim.hpp` (`set_simd_knn`), `src/main.cpp` (`--simd-knn`), `scripts/run_bench.ps1` (`-SimdKnn`). Podrazumijevano isključeno.
+
+**Hipoteza:** kandidati jedne ćelije su uzastopni u `sx_`/`sy_`, pa se d² za sve njih može izračunati SIMD petljom, a samo umetanje u top-k ostaje serijsko. Očekivanje je bilo malo ubrzanje top-k faze.
+
+**Promjena:** po ćeliji, u blokovima po 32: (1) `#pragma omp simd` računa `dd[j] = dx*dx + dy*dy` u bafer na steku; (2) serijska petlja radi isti prag/umetanje kao ranije (zajednička lambda `consider`). Ista formula → isti d² → bit-identično. GCC: `loop vectorized using 32 byte vectors`.
+
+**Ispravnost:** isti `test_parallel` SIMD redovi kao EXP-014 (testirani zajedno), svi hash-ovi identični.
+
+**Parametri:** kao EXP-014, `antipodal_disk`, N = 5000 i 20000, 1/4/8 niti, ABBA, 10 vrijednosti po varijanti. Oznake `EXP-015-off` / `EXP-015-on`.
+
+**Rezultati (ms/korak, medijan od 10):**
+
+| N | Niti | top-k off → on | ukupno off → on |
+|---:|---:|---:|---:|
+| 5000 | 1 | 3.173 → 3.673 (+15.8%) | 4.902 → 5.519 |
+| 5000 | 4 | 1.510 → 1.380 (−8.6%) | 2.743 → 2.195 |
+| 5000 | 8 | 1.131 → 1.102 (−2.6%) | 2.097 → 1.915 |
+| 20000 | 1 | 11.717 → 14.872 (+26.9%) | 17.828 → 21.979 |
+| 20000 | 4 | 4.580 → 5.268 (+15.0%) | 7.466 → 8.199 |
+| 20000 | 8 | 3.272 → 4.028 (+23.1%) | 5.759 → 6.835 |
+
+**Zapažanja:**
+- Šum je velik: ORCA faza, koju ovaj prekidač uopšte ne dira, mijenja se između varijanti za −32% do +16%. Ipak je top-k pri N = 20000 sporiji u sve tri konfiguracije niti (+15% do +27%), a za N = 5000 rezultat je miješan.
+- Zašto nema dobiti: ćelije su male (`CROWD_SUBDIV = 3`, ćelija = R/3), pa ćelija ima tipično 1–5 kandidata. SIMD petlja tada radi uglavnom epilog (maskirani/skalarni ostatak), a dodatni prolaz kroz bafer `dd` i odvojena serijska petlja koštaju više od uštede. Stara petlja računa d² i odmah ga poredi s pragom (`d2 > thr → continue`), što je već jeftino i dobro predvidivo.
+- Top-k je ograničen memorijom (latencija čitanja ćelija, vidi EXP-007, hyperthreading), a ne aritmetikom, pa SIMD nad aritmetikom ne pogađa usko grlo.
+
+**Zaključak:** bez koristi, vjerovatno blago sporije. Ostaje isključeno (`--simd-knn` samo za poređenje). SIMD bi imao smisla samo s krupnijim ćelijama (`CROWD_SUBDIV = 1`) ili vektorizacijom preko cijelog reda ćelija, ali tada se gubi odsijecanje ćelija iz EXP-006.

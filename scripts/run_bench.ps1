@@ -6,6 +6,8 @@
 #   -N          opcionalno: samo jedna velicina (bez -N: disk 1k/5k/10k/20k, mapa 4 velicine)
 #   -ReorderInterval K (EXP-011: 0 iskljucuje, >0 preuredjuje svakih K koraka)
 #   -ParallelGridBuild ukljucuje EXP-012 paralelnu gradnju mreze
+#   -SimdWalls  ukljucuje EXP-014 SIMD filter zidova
+#   -SimdKnn    ukljucuje EXP-015 SIMD racunanje d2 u k_nearest
 #   -MeasureSteps broj mjerenih koraka po ponavljanju (podrazumijevano 100)
 #   -Map        opcionalno: ASCII mapa (npr. maps\stubovi_mini.txt); bez nje antipodalni disk
 #   -CrossFlow  na mapi usmjerava pola agenata na suprotnu stranu
@@ -27,6 +29,8 @@ param(
     [switch]$CrossFlow,
     [switch]$Fused,      # faze 2 i 3 spojene (EXP-009); bez ovoga odvojene
     [switch]$ParallelGridBuild,
+    [switch]$SimdWalls,
+    [switch]$SimdKnn,
     [switch]$DiscardFirst,
     [string]$Exe = "$PSScriptRoot\..\build\crowd_bench.exe",
     [string]$Csv = "$PSScriptRoot\..\results\bench.csv"
@@ -57,6 +61,8 @@ foreach ($t in $Threads) {
         if ($CrossFlow) { $common += "--cross-flow" }
         if ($Fused) { $common += "--fused" }
         if ($ParallelGridBuild) { $common += "--parallel-grid-build" }
+        if ($SimdWalls) { $common += "--simd-walls" }
+        if ($SimdKnn) { $common += "--simd-knn" }
         if ($DiscardFirst) { $common += "--discard-first" }
         if ($Map -ne "") {
             if ($N -gt 0) {

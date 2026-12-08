@@ -89,12 +89,33 @@ namespace crowd
             grid_.set_parallel_build(enabled);
         }
 
+        // EXP-014: filter zidova (udaljenost agenta do svakog segmenta) kao
+        // SIMD petlja nad SoA kopijom segmenata; false = stara petlja po
+        // map_->segments. Rezultat je bit-identican.
+        void set_simd_walls(bool enabled) noexcept { simd_walls_ = enabled; }
+        bool simd_walls() const noexcept { return simd_walls_; }
+
+        // EXP-015: SIMD racunanje d2 u k_nearest (vidi Grid::set_simd_knn).
+        void set_simd_knn(bool enabled) noexcept { grid_.set_simd_knn(enabled); }
+        bool simd_knn() const noexcept { return grid_.simd_knn(); }
+
     private:
+        int collect_wall_lines(Vec2 position, Vec2 velocity, Line* wall_lines) const;
+        int collect_wall_lines_simd(Vec2 position, Vec2 velocity, Line* wall_lines) const;
+
         void reorder_by_grid_cell();
         void update_agent(std::size_t i, const std::int32_t* ids, std::size_t count,
                           Line* wall_lines, Line* orca_line_buffer);
 
         bool fused_ = false;
+        bool simd_walls_ = false;             // EXP-014
+        // EXP-014: segmenti mape kao Structure of Arrays (a, edge = b - a,
+        // |edge|^2), izracunato jednom u konstruktoru, istim izrazima kao u
+        // staroj petlji (pa su vrijednosti iste do bita).
+        struct WallSoA
+        {
+            std::vector<float> ax, ay, ex, ey, len2;
+        } walls_;
         Params p_;
         Agents cur_, next_;                   // dvostruko baferovanje
         Grid grid_;
