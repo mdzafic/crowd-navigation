@@ -1,0 +1,429 @@
+#include "viz_editor.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include "raylib.h"
+
+using namespace crowd;
+
+namespace
+{
+    struct KindInfo
+    {
+        const char* key;
+        const char* name;
+        Color col;
+    };
+    // redoslijed = PolyKind
+    const KindInfo KINDS[4] = {
+        {"1", "prostor",  {90, 160, 255, 255}},
+        {"2", "prepreka", {240, 150, 60, 255}},
+        {"3", "start",    {90, 220, 120, 255}},
+        {"4", "cilj",     {240, 90, 90, 255}},
+    };
+
+    Vector2 rv(Vec2 v) { return {v.x, v.y}; }
+
+    struct KeyItem { const char* key; const char* label; int state; };   // state -1 = komanda
+
+    // donja traka [tipka] opis, prelama se u vise redova; vraca visinu
+    int key_bar(const std::vector<KeyItem>& items, bool draw)
+    {
+        const int sw = GetScreenWidth(), sh = GetScreenHeight();
+        const int fs = 16, pad = 8, gap = 18, line_h = fs + 6;
+        int lines = 1, x = pad;
+        for (const KeyItem& it : items)
+        {
+            const int w = MeasureText(TextFormat("[%s] %s", it.key, it.label), fs);
+            if (x + w > sw - pad && x > pad) { ++lines; x = pad; }
+            x += w + gap;
+        }
+        const int bar_h = lines * line_h + pad;
+        if (!draw) return bar_h;
+
+        DrawRectangle(0, sh - bar_h, sw, bar_h, Color{10, 10, 14, 220});
+        x = pad;
+        int y = sh - bar_h + pad / 2 + 3;
+        for (const KeyItem& it : items)
+        {
+            const char* txt = TextFormat("[%s] %s", it.key, it.label);
+            const int w = MeasureText(txt, fs);
+            if (x + w > sw - pad && x > pad) { x = pad; y += line_h; }
+            const Color col = it.state == 1 ? Color{255, 214, 90, 255}
+                            : it.state == 0 ? Color{95, 95, 105, 255}
+                                            : Color{160, 160, 170, 255};
+            DrawText(txt, x, y, fs, col);
+            x += w + gap;
+        }
+        return bar_h;
+    }
+}
+
+EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
+{
+    SetExitKey(KEY_NULL);   // ESC = odustani od poligona koji se crta, ne zatvara prozor
+    {
+        std::string name = save_path;
+        const std::size_t slash = name.find_last_of("/\\");
+        if (slash != std::string::npos) name = name.substr(slash + 1);
+        SetWindowTitle(("Simulacija navigacije gomile \xE2\x80\x94 crtanje mape: " + name).c_str());
+    }
+
+    constexpr int HUD_TOP = 62;
+    const float W = pm.width, H = pm.height;
+
+    int kind = static_cast<int>(PolyKind::Space);
+    std::vector<Vec2> cur;                 // poligon koji se upravo crta
+    bool show_raster = true, show_grid = true, show_segments = false;
+
+    Map raster;                            // pregled: kako ce simulacija vidjeti mapu
+    std::string raster_err;
+    bool dirty = true;
+    bool any_spawn = false, any_goal = false;
+
+    std::string msg;
+    bool msg_bad = false;
+    double msg_at = -100.0, clear_armed = -100.0;
+    auto say = [&](const std::string& s, bool bad = false) { msg = s; msg_bad = bad; msg_at = GetTime(); };
+
+    std::vector<KeyItem> keys;
+    auto build_keys = [&]() {
+        keys = {{"LMB", "tacka", -1}, {"ENTER/RMB", "zatvori poligon", -1},
+                {"BACKSPACE", "ponisti", -1}, {"DEL", "obrisi oblik", -1},
+                {"ESC", "odustani", -1}, {"1-4", "vrsta", -1},
+                {"SHIFT", "bez poravnanja", -1}, {"CTRL+S", "snimi", -1},
+                {"N", "obrisi sve", -1}, {"P", "pregled", show_raster ? 1 : 0},
+                {"G", "mreza", show_grid ? 1 : 0}, {"L", "zidovi", show_segments ? 1 : 0},
+                {"F5", "simuliraj", -1}, {"RMB+povuci", "pan", -1}, {"tocak", "zoom", -1},
+                {"HOME", "kamera", -1}};
+    };
+    build_keys();
+
+    auto view_rect = [&]() -> Rectangle {
+        const float bottom = static_cast<float>(key_bar(keys, false));
+        return {0.f, static_cast<float>(HUD_TOP), static_cast<float>(GetScreenWidth()),
+                std::max(1.f, GetScreenHeight() - HUD_TOP - bottom)};
+    };
+    auto fit_camera = [&]() {
+        const Rectangle v = view_rect();
+        Camera2D c{};
+        c.offset = {v.x + v.width / 2.f, v.y + v.height / 2.f};
+        c.target = {W / 2.f, H / 2.f};
+        c.zoom = 0.92f * std::min(v.width / W, v.height / H);
+        return c;
+    };
+    Camera2D cam = fit_camera();
+    bool cam_user = false;
+
+    Vector2 rmb_start{};
+    bool rmb_drag = false;
+
+    auto save = [&]() {
+        std::string err;
+        if (pm.save(save_path, err)) say("Snimljeno u " + save_path);
+        else say(err, true);
+    };
+
+    auto close_polygon = [&]() {
+        if (cur.size() >= 2 && std::fabs(cur.back().x - cur.front().x) < 1e-6f &&
+            std::fabs(cur.back().y - cur.front().y) < 1e-6f)
+            cur.pop_back();
+        if (cur.size() < 3)
+        {
+            say("Poligon treba bar 3 tacke", true);
+            return false;
+        }
+        pm.shapes.push_back({static_cast<PolyKind>(kind), cur});
+        say(TextFormat("Dodan poligon: %s (%zu tacaka)", KINDS[kind].name, cur.size()));
+        cur.clear();
+        dirty = true;
+        return true;
+    };
+
+    EditorResult result = EditorResult::Quit;
+    while (!WindowShouldClose())
+    {
+        // ---- pregled rasterizacije (samo kad se oblici promijene) ----
+        if (dirty)
+        {
+            dirty = false;
+            any_spawn = any_goal = false;
+            for (const PolyShape& s : pm.shapes)
+            {
+                any_spawn |= s.kind == PolyKind::Spawn;
+                any_goal  |= s.kind == PolyKind::Goal;
+            }
+            raster_err.clear();
+            if (!rasterize(pm, raster, raster_err) && pm.shapes.empty())
+                raster_err = "nacrtaj prostor: tipka 1, pa klikci tacke";
+        }
+
+        const Vector2 mouse = GetMousePosition();
+        const int bar_h = key_bar(keys, false);
+        const bool over_hud = mouse.y < HUD_TOP || mouse.y > GetScreenHeight() - bar_h;
+        const bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+        const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+
+        // tacka pod misem: poravnata na mrezu (osim uz SHIFT) i unutar mape
+        const Vector2 mw = GetScreenToWorld2D(mouse, cam);
+        Vec2 pt{mw.x, mw.y};
+        if (!shift)
+        {
+            pt.x = std::round(pt.x / pm.cell) * pm.cell;
+            pt.y = std::round(pt.y / pm.cell) * pm.cell;
+        }
+        pt.x = std::clamp(pt.x, 0.f, W);
+        pt.y = std::clamp(pt.y, 0.f, H);
+
+        // blizu prve tacke -> klik zatvara poligon
+        bool near_first = false;
+        if (cur.size() >= 3)
+        {
+            const Vector2 f = GetWorldToScreen2D(rv(cur.front()), cam);
+            const Vector2 p = GetWorldToScreen2D(rv(pt), cam);
+            near_first = std::hypot(f.x - p.x, f.y - p.y) < 12.f;
+        }
+
+        // oblik pod misem (za DEL): zadnji nacrtani ima prednost
+        int hovered = -1;
+        if (cur.empty() && !over_hud)
+            for (int k = static_cast<int>(pm.shapes.size()) - 1; k >= 0 && hovered < 0; --k)
+                if (pointInPolygon(pm.shapes[k].pts, mw.x, mw.y)) hovered = k;
+
+        // ---- mis ----
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !over_hud)
+        {
+            if (near_first)
+                close_polygon();
+            else if (cur.empty() || std::fabs(cur.back().x - pt.x) > 1e-6f ||
+                     std::fabs(cur.back().y - pt.y) > 1e-6f)
+                cur.push_back(pt);
+        }
+        // desno dugme: klik = zatvori poligon, povuci = pomjeri pogled
+        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) { rmb_start = mouse; rmb_drag = false; }
+        if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE))
+        {
+            if (std::hypot(mouse.x - rmb_start.x, mouse.y - rmb_start.y) > 4.f)
+                rmb_drag = true;
+            const Vector2 d = GetMouseDelta();
+            if ((rmb_drag || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) && (d.x != 0.f || d.y != 0.f))
+            {
+                cam.target.x -= d.x / cam.zoom;
+                cam.target.y -= d.y / cam.zoom;
+                cam_user = true;
+            }
+        }
+        if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT) && !rmb_drag && !cur.empty())
+            close_polygon();
+
+        const float wheel = GetMouseWheelMove();
+        if (wheel != 0.f)
+        {
+            cam_user = true;
+            const Vector2 before = GetScreenToWorld2D(mouse, cam);
+            cam.zoom = std::clamp(cam.zoom * (1.f + 0.15f * wheel), 0.2f, 400.f);
+            const Vector2 after = GetScreenToWorld2D(mouse, cam);
+            cam.target.x += before.x - after.x;
+            cam.target.y += before.y - after.y;
+        }
+
+        // ---- tastatura ----
+        for (int k = 0; k < 4; ++k)
+            if (IsKeyPressed(KEY_ONE + k) || IsKeyPressed(KEY_KP_1 + k)) kind = k;
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) close_polygon();
+        if (IsKeyPressed(KEY_ESCAPE) && !cur.empty()) { cur.clear(); say("Poligon odbacen"); }
+        if (IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE))
+        {
+            if (!cur.empty()) cur.pop_back();
+            else if (!pm.shapes.empty())
+            {
+                say(TextFormat("Uklonjen zadnji poligon (%s)",
+                               KINDS[static_cast<int>(pm.shapes.back().kind)].name));
+                pm.shapes.pop_back();
+                dirty = true;
+            }
+        }
+        if (IsKeyPressed(KEY_DELETE) && hovered >= 0)
+        {
+            say(TextFormat("Obrisan poligon (%s)",
+                           KINDS[static_cast<int>(pm.shapes[hovered].kind)].name));
+            pm.shapes.erase(pm.shapes.begin() + hovered);
+            dirty = true;
+        }
+        if (ctrl && IsKeyPressed(KEY_S)) save();
+        if (!ctrl && IsKeyPressed(KEY_N))
+        {
+            if (GetTime() - clear_armed < 2.0)
+            {
+                pm.shapes.clear(); cur.clear(); dirty = true;
+                clear_armed = -100.0;
+                say("Sve obrisano");
+            }
+            else
+            {
+                clear_armed = GetTime();
+                say("Pritisni N jos jednom za brisanje svega", true);
+            }
+        }
+        if (IsKeyPressed(KEY_P)) { show_raster = !show_raster; build_keys(); }
+        if (IsKeyPressed(KEY_G)) { show_grid = !show_grid; build_keys(); }
+        if (IsKeyPressed(KEY_L)) { show_segments = !show_segments; build_keys(); }
+        if (IsKeyPressed(KEY_HOME)) { cam = fit_camera(); cam_user = false; }
+        if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
+        if (IsWindowResized())
+        {
+            if (!cam_user) cam = fit_camera();
+            else
+            {
+                const Rectangle v = view_rect();
+                cam.offset = {v.x + v.width / 2.f, v.y + v.height / 2.f};
+            }
+        }
+        if (IsKeyPressed(KEY_F5))
+        {
+            if (!cur.empty() && !close_polygon()) cur.clear();
+            std::string err;
+            Map test;
+            if (!rasterize(pm, test, err))
+                say("Ne moze se simulirati: " + err, true);
+            else
+            {
+                if (!pm.save(save_path, err)) std::fprintf(stderr, "%s\n", err.c_str());
+                result = EditorResult::Simulate;
+                break;
+            }
+        }
+
+        // ---- crtanje ----
+        BeginDrawing();
+        ClearBackground({14, 14, 18, 255});
+        BeginMode2D(cam);
+        const float px = 1.f / cam.zoom;   // 1 piksel u metrima
+
+        DrawRectangleV({0.f, 0.f}, {W, H}, {26, 27, 34, 255});
+        if (show_raster && raster_err.empty())
+        {
+            const float c = raster.cell;
+            for (int cy = 0; cy < raster.h; ++cy)
+                for (int cx = 0; cx < raster.w; ++cx)
+                {
+                    const std::size_t i = static_cast<std::size_t>(cy) * raster.w + cx;
+                    if (raster.wall[i]) continue;
+                    Color col = {52, 56, 72, 255};
+                    if (any_spawn && raster.spawn[i]) col = {44, 86, 60, 255};
+                    if (any_goal && raster.goal[i])   col = {96, 46, 50, 255};
+                    if (any_spawn && any_goal && raster.spawn[i] && raster.goal[i]) col = {86, 80, 46, 255};
+                    DrawRectangleV({cx * c, cy * c}, {c, c}, col);
+                }
+            if (show_segments)
+                for (const Segment& s : raster.segments)
+                    DrawLineV(rv(s.a), rv(s.b), YELLOW);
+        }
+
+        if (show_grid && pm.cell * cam.zoom >= 5.f)
+        {
+            const int nx = static_cast<int>(std::floor(W / pm.cell));
+            const int ny = static_cast<int>(std::floor(H / pm.cell));
+            for (int i = 0; i <= nx; ++i)
+                DrawLineV({i * pm.cell, 0.f}, {i * pm.cell, H},
+                          i % 5 == 0 ? Color{70, 72, 88, 255} : Color{40, 42, 52, 255});
+            for (int j = 0; j <= ny; ++j)
+                DrawLineV({0.f, j * pm.cell}, {W, j * pm.cell},
+                          j % 5 == 0 ? Color{70, 72, 88, 255} : Color{40, 42, 52, 255});
+        }
+        DrawRectangleLinesEx({0.f, 0.f, W, H}, 2.f * px, {110, 110, 130, 255});
+
+        // gotovi poligoni: obrisi u boji vrste
+        for (int k = 0; k < static_cast<int>(pm.shapes.size()); ++k)
+        {
+            const PolyShape& s = pm.shapes[k];
+            const Color col = KINDS[static_cast<int>(s.kind)].col;
+            const bool hov = k == hovered;
+            const float th = (hov ? 4.f : 2.5f) * px;
+            for (std::size_t i = 0; i < s.pts.size(); ++i)
+                DrawLineEx(rv(s.pts[i]), rv(s.pts[(i + 1) % s.pts.size()]), th,
+                           hov ? RAYWHITE : col);
+            for (const Vec2& q : s.pts) DrawCircleV(rv(q), 3.f * px, col);
+        }
+
+        // poligon u izradi: linije, gumena linija do misa, isprekidano zatvaranje
+        if (!cur.empty())
+        {
+            const Color col = KINDS[kind].col;
+            for (std::size_t i = 0; i + 1 < cur.size(); ++i)
+                DrawLineEx(rv(cur[i]), rv(cur[i + 1]), 3.f * px, col);
+            if (!over_hud)
+            {
+                DrawLineEx(rv(cur.back()), rv(pt), 2.f * px, Fade(col, 0.7f));
+                if (cur.size() >= 2) DrawLineEx(rv(pt), rv(cur.front()), 1.5f * px, Fade(col, 0.3f));
+            }
+            for (const Vec2& q : cur) DrawCircleV(rv(q), 4.f * px, col);
+            DrawRing(rv(cur.front()), (near_first ? 9.f : 6.f) * px, (near_first ? 12.f : 8.f) * px,
+                     0.f, 360.f, 24, near_first ? RAYWHITE : col);
+        }
+
+        // kursor
+        if (!over_hud)
+        {
+            const Color cc = KINDS[kind].col;
+            DrawLineEx({pt.x - 8.f * px, pt.y}, {pt.x + 8.f * px, pt.y}, 1.5f * px, cc);
+            DrawLineEx({pt.x, pt.y - 8.f * px}, {pt.x, pt.y + 8.f * px}, 1.5f * px, cc);
+        }
+        EndMode2D();
+
+        // ---- HUD ----
+        const int sw = GetScreenWidth();
+        DrawRectangle(0, 0, sw, HUD_TOP, Color{10, 10, 14, 220});
+        int x = 10;
+        DrawText("Crtanje mape", x, 8, 20, RAYWHITE);
+        x += MeasureText("Crtanje mape", 20) + 24;
+        for (int k = 0; k < 4; ++k)
+        {
+            const char* t = TextFormat("%s %s", KINDS[k].key, KINDS[k].name);
+            const int w = MeasureText(t, 18) + 16;
+            const Rectangle r = {static_cast<float>(x), 5.f, static_cast<float>(w), 26.f};
+            if (k == kind) DrawRectangleRec(r, Fade(KINDS[k].col, 0.85f));
+            else DrawRectangleLinesEx(r, 1.f, Fade(KINDS[k].col, 0.7f));
+            DrawText(t, x + 8, 9, 18, k == kind ? Color{15, 15, 20, 255} : KINDS[k].col);
+            x += w + 8;
+        }
+        DrawText(TextFormat("%.0f x %.0f m   celija %.2g m   poligona %zu",
+                            W, H, pm.cell, pm.shapes.size()),
+                 x + 16, 10, 18, Color{160, 160, 170, 255});
+
+        std::string info = TextFormat("x = %.2f   y = %.2f", pt.x, pt.y);
+        if (!cur.empty())
+        {
+            const float len = std::hypot(pt.x - cur.back().x, pt.y - cur.back().y);
+            info += TextFormat("     tacaka %zu   duzina linije %.2f m", cur.size(), len);
+        }
+        DrawText(info.c_str(), 10, 37, 18, Color{200, 200, 210, 255});
+        const int ix = 10 + MeasureText(info.c_str(), 18) + 30;
+        if (raster_err.empty())
+        {
+            std::size_t nfree = 0;
+            for (auto w : raster.wall) nfree += (w == 0);
+            DrawText(TextFormat("mreza %d x %d   slobodnih celija %zu   segmenata %zu",
+                                raster.w, raster.h, nfree, raster.segments.size()),
+                     ix, 37, 18, Color{120, 200, 140, 255});
+        }
+        else
+            DrawText(raster_err.c_str(), ix, 37, 18, Color{240, 150, 90, 255});
+
+        if (GetTime() - msg_at < 4.0 && !msg.empty())
+        {
+            const int fs = 20, w = MeasureText(msg.c_str(), fs);
+            const int y = GetScreenHeight() - bar_h - fs - 18;
+            DrawRectangle(sw / 2 - w / 2 - 12, y - 6, w + 24, fs + 12, Color{10, 10, 14, 220});
+            DrawText(msg.c_str(), sw / 2 - w / 2, y, fs,
+                     msg_bad ? Color{255, 140, 90, 255} : Color{255, 214, 90, 255});
+        }
+        key_bar(keys, true);
+        EndDrawing();
+    }
+    SetExitKey(KEY_ESCAPE);
+    return result;
+}

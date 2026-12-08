@@ -35,7 +35,54 @@ namespace crowd
         // Vraæa false i popunjava err ako je mapa neispravna.
         static bool parse(const std::string& text, Map& out, std::string& err,
                           float cell = 1.0f);
+        // Fajl sa ekstenzijom .poly se cita kao PolyMap i rasterizuje
+        // (velicina celije tada dolazi iz fajla, argument cell se ignorise).
         static bool load(const std::string& path, Map& out, std::string& err,
                          float cell = 1.0f);
     };
+
+    // ---- Mapa zadana poligonima (rucno crtanje u crowd_viz / .poly fajl) ----
+    // Koordinate u metrima, isti sistem kao Map (x udesno, y prema dolje).
+    // Poligon je zatvorena polyline: zadnja tacka se spaja s prvom.
+    enum class PolyKind : std::uint8_t
+    {
+        Space,      // unutrasnjost = slobodan prostor (vise poligona = unija)
+        Obstacle,   // unutrasnjost = zid (oduzima se od prostora)
+        Spawn,      // start oblast (S celije)
+        Goal        // ciljna oblast (G celije)
+    };
+
+    struct PolyShape
+    {
+        PolyKind kind = PolyKind::Space;
+        std::vector<Vec2> pts;
+    };
+
+    struct PolyMap
+    {
+        float width = 0.f, height = 0.f;   // velicina svijeta [m]
+        float cell = 1.0f;                 // velicina celije mreze [m]
+        std::vector<PolyShape> shapes;
+
+        // Format (jedna naredba po redu, '#' = komentar, zarez = razmak):
+        //   size W H
+        //   cell C                          (opcionalno, default 1)
+        //   space    x0 y0 x1 y1 x2 y2 ...  (bar 3 tacke)
+        //   obstacle x0 y0 ...
+        //   spawn    x0 y0 ...
+        //   goal     x0 y0 ...
+        static bool parse(const std::string& text, PolyMap& out, std::string& err);
+        static bool load(const std::string& path, PolyMap& out, std::string& err);
+        std::string toText() const;
+        bool save(const std::string& path, std::string& err) const;
+    };
+
+    // Tacka unutar poligona (pravilo parnosti, ray casting).
+    bool pointInPolygon(const std::vector<Vec2>& poly, float x, float y) noexcept;
+
+    // Rasterizacija u mrezu celija: celija je slobodna ako joj je centar u nekom
+    // Space poligonu i ni u jednom Obstacle poligonu. S (G) celije = slobodne
+    // celije u Spawn (Goal) poligonima; bez Spawn (Goal) poligona sve slobodne
+    // celije su S (G). Rub mape je zid i dobija segmente kao i ostali zidovi.
+    bool rasterize(const PolyMap& pm, Map& out, std::string& err);
 }

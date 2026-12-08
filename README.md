@@ -95,7 +95,7 @@ Računanje brzine je izdvojeno u zasebnu funkciju, pa se model može zamijeniti 
 | `include/` | headeri (`agents`, `grid`, `map`, `metrics`, `navfield`, `orca`, `params`, `scenario`, `sim`; `.hpp`) |
 | `src/` | implementacija (`grid`, `map`, `metrics`, `navfield`, `orca`, `main`; `.cpp`) |
 | `tests/` | testovi: mreža, mapa, ORCA, simulacija i validacija |
-| `maps/` | ASCII mape za benchmark po mapi |
+| `maps/` | ASCII mape (`.txt`) i mape zadane poligonima (`.poly`) za benchmark i vizualizaciju |
 | `scripts/` | pomoćne skripte (`run_bench.ps1` pokreće benchmark i dopisuje rezultate u CSV) |
 | `results/` | rezultati mjerenja (`bench.csv`) |
 | `docs/` | literatura, bilješke i slike |
@@ -131,7 +131,7 @@ Benchmark bez mape koristi scenarij antipodalnog diska (broj u argumentu je broj
 ./build/crowd_bench 10
 ```
  
-Benchmark jedne ASCII mape koristi `--map <fajl> [N] [ponavljanja]`:
+Benchmark jedne mape (ASCII `.txt` ili poligonske `.poly`) koristi `--map <fajl> [N] [ponavljanja]`:
  
 ```bash
 ./build/crowd_bench --map maps/labirint.txt
@@ -148,6 +148,40 @@ Bez `N` koriste se četiri veličine proporcionalne mapi: `slobodno/8`, `slobodn
  
 Skripta pokreće `build\crowd_bench.exe` i rezultate sprema u `results\bench.csv` uz zadanu oznaku (`--label`). Za svaku optimizaciju koristi drugu oznaku da se rezultati ne miješaju.
  
+### Vizualizacija i crtanje mape
+
+```bash
+./build/crowd_viz                          # antipodalni disk, 500 agenata
+./build/crowd_viz --sim maps/labirint.txt 200
+./build/crowd_viz --sim maps/primjer.poly 150
+./build/crowd_viz --draw                   # nova mapa 60 x 40 m, snima se u maps/nacrtana.poly
+./build/crowd_viz --draw maps/moja.poly 80 50 300   # fajl, širina, visina [m], broj agenata
+```
+
+U modu `--draw` oblik prostora se zadaje ručno: klikom se dodaju tačke, svaka nova tačka se spaja linijom sa prethodnom, a `ENTER`, desni klik ili klik na prvu tačku zatvara poligon. Vrsta poligona se bira tipkama:
+
+| Tipka | Poligon | Značenje |
+|---|---|---|
+| `1` | prostor | unutrašnjost je slobodan prostor (više poligona se spaja) |
+| `2` | prepreka | unutrašnjost je zid (stubovi, pregrade) |
+| `3` | start | oblast iz koje agenti kreću (bez nje: cijeli prostor) |
+| `4` | cilj | oblast u koju agenti idu (bez nje: cijeli prostor) |
+
+Tačke se poravnavaju na mrežu ćelija (`SHIFT` = bez poravnanja). `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, `CTRL+S` snima, a `F5` snima i pokreće simulaciju. Iz simulacije se tipkom `M` vraća u editor. Pozadina editora prikazuje kako će simulacija vidjeti mapu: poligoni se pretvaraju u mrežu ćelija (centar ćelije unutar prostora, a van prepreka = slobodna ćelija), pa su kosi zidovi stepenasti.
+
+Format `.poly` fajla je običan tekst, pa se mapa može napisati i ručno:
+
+```text
+size 60 40                     # veličina svijeta [m]
+cell 1                         # veličina ćelije [m]
+space    2 2  58 2  58 14  24 14  16 22  16 38  2 38
+obstacle 20 6  23 6  23 9  20 9
+spawn    48 2  58 2  58 14  48 14
+goal     2 30  16 30  16 38  2 38
+```
+
+Koordinate su u metrima, `x` raste udesno, a `y` prema dolje; zadnja tačka poligona se automatski spaja s prvom.
+
 ## Mjerenja
  
 Veličine skupova:

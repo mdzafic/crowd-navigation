@@ -1,0 +1,13 @@
+# Primjer mape zadane poligonima (crowd_viz --draw maps/primjer.poly).
+# Koordinate u metrima, x udesno, y prema dolje; poligon se sam zatvara.
+size 60 40
+cell 1
+# L-hodnik sa sirim krakom i kosim zidom
+space     2 2  58 2  58 14  24 14  16 22  16 38  2 38
+# stubovi i kosa pregrada
+obstacle  20 6  23 6  23 9  20 9
+obstacle  36 6  39 6  39 9  36 9
+obstacle  6 20  10 24  9 25  5 21
+# start na desnom kraju, cilj na dnu
+spawn     48 2  58 2  58 14  48 14
+goal      2 30  16 30  16 38  2 38

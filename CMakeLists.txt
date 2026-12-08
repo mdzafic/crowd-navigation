@@ -65,6 +65,10 @@ add_executable(test_map tests/test_map.cpp)
 target_link_libraries(test_map PRIVATE crowd)
 add_test(NAME map_parsing COMMAND test_map)
 
+add_executable(test_polymap tests/test_polymap.cpp)
+target_link_libraries(test_polymap PRIVATE crowd)
+add_test(NAME polymap_raster COMMAND test_polymap)
+
 add_executable(test_navfield tests/test_navfield.cpp)
 target_link_libraries(test_navfield PRIVATE crowd)
 target_compile_definitions(test_navfield PRIVATE CROWD_MAPS_DIR="${CMAKE_SOURCE_DIR}/maps")
@@ -86,7 +90,7 @@ if(CROWD_VIZ)
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(raylib)
 
-  add_executable(crowd_viz src/viz_main.cpp)
+  add_executable(crowd_viz src/viz_main.cpp src/viz_editor.cpp)
   target_link_libraries(crowd_viz PRIVATE crowd raylib)
 endif()
 

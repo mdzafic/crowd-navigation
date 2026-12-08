@@ -87,6 +87,41 @@ namespace crowd
         return s;
     }
 
+    Scenario make_spawn_goal_scenario(const Map& m, std::size_t n, const Params& p,
+                                      std::uint64_t seed)
+    {
+        std::vector<int> sc, gc;
+        for (int i = 0; i < m.w * m.h; ++i)
+        {
+            if (m.wall[i]) continue;
+            if (m.spawn[i]) sc.push_back(i);
+            if (m.goal[i])  gc.push_back(i);
+        }
+        std::mt19937_64 rng(seed);
+        auto shuffle = [&](std::vector<int>& v) {   // Fisher-Yates kao u make_map_scenario
+            for (std::size_t i = v.size(); i > 1; --i)
+                std::swap(v[i - 1], v[rng() % i]);
+        };
+        shuffle(sc);
+        shuffle(gc);
+        n = std::min({n, sc.size(), gc.size()});
+
+        Scenario s;
+        s.agents.resize(n);
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            int g = gc[i];
+            if (g == sc[i] && gc.size() > 1) g = gc[(i + 1) % gc.size()];   // cilj != start
+            s.agents.x[i]  = (sc[i] % m.w + 0.5f) * m.cell;
+            s.agents.y[i]  = (sc[i] / m.w + 0.5f) * m.cell;
+            s.agents.gx[i] = (g % m.w + 0.5f) * m.cell;
+            s.agents.gy[i] = (g / m.w + 0.5f) * m.cell;
+        }
+        const float R = p.interaction_radius();
+        s.world = {-R, -R, m.widthWorld() + R, m.heightWorld() + R};
+        return s;
+    }
+
     Scenario make_region_scenario(std::size_t n, const Params& p,
                                   Region start, Region goal,
                                   const Map* m, std::uint64_t seed)
