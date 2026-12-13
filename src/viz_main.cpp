@@ -913,7 +913,7 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
 struct MapsState
 {
     MapCatalog cat;
-    bool show_maps = false;
+    bool show_maps = true;    // desni panel otvoren na pocetku (kao lijevi)
     MapPick next;    // mapa izabrana u panelu (popunjava run_viewer)
     PolyMap drawing; // zadnja nacrtana mapa ("Nacrtaj mapu" nastavlja od nje)
 };
