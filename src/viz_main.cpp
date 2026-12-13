@@ -125,8 +125,7 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     draw_loading("Priprema simulacije...");
 
     // u map modu je Sim samo placeholder (1 agent), ne crta se i ne pokrece
-    Scenario sc = map_sim ? (cfg.drawn ? make_spawn_goal_scenario(map, n, p)
-                                       : make_map_scenario(map, n, p))
+    Scenario sc = map_sim ? make_map_scenario(map, n, p)
         : head_on ? make_head_on(p, 0.0f)
         : make_antipodal_disk(n, p);
     const Map* mp = map_sim ? &map : nullptr;
@@ -342,7 +341,8 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     //   CILJ   x [  ] - [  ]
     //          y [  ] - [  ]
     //   [ Generisi ]
-    const int PX = 14, PY = HUD_TOP + 16, BW = 78, BH = 30, ROW = 36;
+    // kod nacrtane mape na vrhu panela je dugme "Uredi mapu", ostatak se pomjera nadolje
+    const int PX = 14, PY = HUD_TOP + 16 + (cfg.drawn ? 54 : 0), BW = 78, BH = 30, ROW = 36;
     const int FS = 18;                                   // font polja i oznaka
     const int COL0 = PX + 20, COL1 = COL0 + BW + 20;     // x pozicije lijevog i desnog polja
     auto box_rect = [&](int i) -> Rectangle {
@@ -363,9 +363,11 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     bool panning = false;
 
     ViewerExit exit_to = ViewerExit::Quit;
-    // dugme "Uredi mapu" u gornjoj traci (samo za mape iz editora / .poly)
+    // dugme "Uredi mapu" (samo za mape iz editora / .poly): na vrhu bocnog
+    // panela, a kad je panel sakriven (E) u gornjem lijevom uglu prikaza mape
     auto edit_btn = [&]() -> Rectangle {
-        return {GetScreenWidth() - 470.f, 10.f, 190.f, 38.f};
+        if (show_panel) return {static_cast<float>(PX), HUD_TOP + 12.f, SB - 2.f * PX, 40.f};
+        return {10.f, HUD_TOP + 10.f, 200.f, 40.f};
     };
     while (!WindowShouldClose())
     {
@@ -699,16 +701,6 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
             const char* min_txt = std::isfinite(min_d) ? TextFormat("%.2f", min_d)
                                 : a.size() < 2 ? "-" : TextFormat("> %.1f", stat_range);
             DrawRectangle(0, 0, sw, 58, bar_bg);
-            if (cfg.drawn)
-            {
-                const Rectangle r = edit_btn();
-                const bool h = CheckCollisionPointRec(GetMousePosition(), r);
-                DrawRectangleRec(r, h ? Color{70, 110, 200, 255} : Color{50, 80, 160, 255});
-                DrawRectangleLinesEx(r, 1.f, Color{120, 130, 160, 255});
-                const char* t = "Uredi mapu (M)";
-                DrawText(t, static_cast<int>(r.x + (r.width - MeasureText(t, 20)) / 2),
-                         static_cast<int>(r.y + (r.height - 20) / 2), 20, RAYWHITE);
-            }
             DrawText(TextFormat("t = %.1f s     korak %lld     brzina x%d",
                                 steps_done * p.dt, steps_done, steps_per_frame),
                      10, 8, 20, RAYWHITE);
@@ -874,6 +866,16 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
                 }
             }
 
+            if (cfg.drawn)   // posle panela, da ga panel ne prekrije
+            {
+                const Rectangle r = edit_btn();
+                const bool h = CheckCollisionPointRec(GetMousePosition(), r);
+                DrawRectangleRec(r, h ? Color{70, 110, 200, 255} : Color{50, 80, 160, 255});
+                DrawRectangleLinesEx(r, 1.f, Color{120, 130, 160, 255});
+                const char* t = "Uredi mapu (M)";
+                DrawText(t, static_cast<int>(r.x + (r.width - MeasureText(t, 20)) / 2),
+                         static_cast<int>(r.y + (r.height - 20) / 2), 20, RAYWHITE);
+            }
             draw_key_bar(key_items);
         }
         EndDrawing();
@@ -938,7 +940,7 @@ int main(int argc, char** argv)
         }
         else
         {
-            pm.width = 60.f; pm.height = 40.f; pm.cell = 1.f;
+            pm.width = 700.f; pm.height = 400.f; pm.cell = 1.f;   // kao velike mape u maps/
         }
         if (nums.size() >= 2) { pm.width = nums[0]; pm.height = nums[1]; }
         cfg.n = nums.size() == 3 ? static_cast<std::size_t>(nums[2]) : 200;

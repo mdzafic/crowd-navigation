@@ -243,8 +243,7 @@ namespace crowd
             PolyShape s;
             if (key == "space")         s.kind = PolyKind::Space;
             else if (key == "obstacle") s.kind = PolyKind::Obstacle;
-            else if (key == "spawn")    s.kind = PolyKind::Spawn;
-            else if (key == "goal")     s.kind = PolyKind::Goal;
+            else if (key == "spawn" || key == "goal") continue;   // stari format, ignorise se
             else
             {
                 err = at + "nepoznata naredba '" + key + "'";
@@ -276,7 +275,7 @@ namespace crowd
 
     std::string PolyMap::toText() const
     {
-        static const char* const names[] = {"space", "obstacle", "spawn", "goal"};
+        static const char* const names[] = {"space", "obstacle"};
         std::ostringstream o;
         o << "# crowd-navigation: mapa zadana poligonima (metri, x udesno, y prema dolje)\n";
         o << "size " << width << ' ' << height << '\n';
@@ -432,15 +431,13 @@ namespace crowd
         const double hc = std::ceil(pm.height / pm.cell - 1e-4);
         if (wc * hc > 16e6) { err = "previse celija (smanji mapu ili povecaj cell)"; return false; }
 
-        bool any_space = false, any_spawn = false, any_goal = false;
+        bool any_space = false;
         struct Box { float x0, y0, x1, y1; };
         std::vector<Box> box;
         for (const PolyShape& s : pm.shapes)
         {
             if (s.pts.size() < 3) { err = "poligon ima manje od 3 tacke"; return false; }
             any_space |= s.kind == PolyKind::Space;
-            any_spawn |= s.kind == PolyKind::Spawn;
-            any_goal  |= s.kind == PolyKind::Goal;
             Box b{s.pts[0].x, s.pts[0].y, s.pts[0].x, s.pts[0].y};
             for (const Vec2& q : s.pts)
             {
@@ -467,35 +464,27 @@ namespace crowd
             if (s.kind == PolyKind::Obstacle) m.obstacle_polys.push_back(s.pts);
         }
 
-        std::size_t nfree = 0, nspawn = 0, ngoal = 0;
+        std::size_t nfree = 0;
         for (int cy = 0; cy < m.h; ++cy)
             for (int cx = 0; cx < m.w; ++cx)
             {
                 const float px = (cx + 0.5f) * m.cell, py = (cy + 0.5f) * m.cell;
-                bool space = false, obstacle = false, sp = false, gl = false;
+                bool space = false, obstacle = false;
                 for (std::size_t k = 0; k < pm.shapes.size(); ++k)
                 {
                     const Box& b = box[k];
                     if (px < b.x0 || px > b.x1 || py < b.y0 || py > b.y1) continue;
                     if (!pointInPolygon(pm.shapes[k].pts, px, py)) continue;
-                    switch (pm.shapes[k].kind)
-                    {
-                        case PolyKind::Space:    space = true; break;
-                        case PolyKind::Obstacle: obstacle = true; break;
-                        case PolyKind::Spawn:    sp = true; break;
-                        case PolyKind::Goal:     gl = true; break;
-                    }
+                    if (pm.shapes[k].kind == PolyKind::Space) space = true;
+                    else obstacle = true;
                 }
                 if (!space || obstacle) continue;
                 const std::size_t i = static_cast<std::size_t>(cy) * m.w + cx;
                 m.wall[i] = 0;
+                m.spawn[i] = m.goal[i] = 1;
                 ++nfree;
-                if (!any_spawn || sp) { m.spawn[i] = 1; ++nspawn; }
-                if (!any_goal || gl)  { m.goal[i] = 1;  ++ngoal; }
             }
         if (nfree == 0)  { err = "nijedna celija nije slobodna (prostor je premali ili prekriven preprekama)"; return false; }
-        if (nspawn == 0) { err = "start oblast ne pokriva nijednu slobodnu celiju"; return false; }
-        if (ngoal == 0)  { err = "ciljna oblast ne pokriva nijednu slobodnu celiju"; return false; }
 
         buildExactSegments(m);
         out = std::move(m);

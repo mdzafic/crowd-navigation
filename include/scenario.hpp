@@ -31,11 +31,6 @@ namespace crowd
     Scenario make_map_scenario(const Map& m, std::size_t n, const Params& p,
                                std::uint64_t seed = 42);
 
-    // Startovi nasumicno u S celijama, ciljevi nasumicno u G celijama mape
-    // (svaka celija najvise jednom). n se smanjuje na broj S odnosno G celija.
-    Scenario make_spawn_goal_scenario(const Map& m, std::size_t n, const Params& p,
-                                      std::uint64_t seed = 42);
-
     // Pravougaona oblast [x0, x1] x [y0, y1] (redoslijed krajeva nije bitan).
     struct Region
     {

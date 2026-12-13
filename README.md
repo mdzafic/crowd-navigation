@@ -154,7 +154,7 @@ Skripta pokreće `build\crowd_bench.exe` i rezultate sprema u `results\bench.csv
 ./build/crowd_viz                          # antipodalni disk, 500 agenata
 ./build/crowd_viz --sim maps/labirint.txt 200
 ./build/crowd_viz --sim maps/moja.poly 150    # .poly mapa: simulacija, a "Uredi mapu" otvara editor
-./build/crowd_viz --draw                   # nova mapa 60 x 40 m, snima se u maps/nacrtana.poly
+./build/crowd_viz --draw                   # nova mapa 700 x 400 m (kao velike mape), snima se u maps/nacrtana.poly
 ./build/crowd_viz --draw maps/moja.poly 80 50 300   # fajl, širina, visina [m], broj agenata
 ```
 
@@ -164,10 +164,8 @@ U modu `--draw` oblik prostora se zadaje ručno: klikom se dodaju tačke, svaka 
 |---|---|---|
 | `1` | prostor | unutrašnjost je slobodan prostor (više poligona se spaja) |
 | `2` | prepreka | unutrašnjost je zid (stubovi, pregrade) |
-| `3` | start | oblast iz koje agenti kreću (bez nje: cijeli prostor) |
-| `4` | cilj | oblast u koju agenti idu (bez nje: cijeli prostor) |
 
-Tačke se poravnavaju na mrežu ćelija (`SHIFT` = bez poravnanja). `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, dugme **Snimi** (ili `CTRL+S`) snima, a dugme **Pokreni simulaciju** (ili `SPACE` / `F5`) snima i odmah pokreće simulaciju u istom prozoru. Iz simulacije dugme **Uredi mapu** (ili `M`) vraća u editor, pa se mapa može mijenjati i ponovo pokretati bez gašenja programa. Zidovi u simulaciji su tačne nacrtane linije: slobodan prostor je unija poligona prostora bez prepreka, njegove ivice su ORCA zidovi, a provjera sudara sa zidom računa udaljenost od tih linija, pa kosi zid nije stepenast. Mreža ćelija (centar ćelije u slobodnom prostoru = slobodna ćelija) koristi se samo za navigaciona polja (smjer prema cilju) i raspored agenata; tipka `P` u editoru je prikazuje. Postojeće `.txt` mape i dalje imaju zidove iz ćelija i rade kao ranije.
+Tačke se poravnavaju na mrežu ćelija (`SHIFT` = bez poravnanja). `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, dugme **Snimi** (ili `CTRL+S`) snima, a dugme **Pokreni simulaciju** (ili `SPACE` / `F5`) snima i odmah pokreće simulaciju u istom prozoru. Startovi i ciljevi agenata biraju se u simulaciji, kao i za ostale mape (panel lijevo, `RMB` / `SHIFT+RMB` po mapi). Iz simulacije dugme **Uredi mapu** na vrhu lijevog panela (ili `M`) vraća u editor, pa se mapa može mijenjati i ponovo pokretati bez gašenja programa. Zidovi u simulaciji su tačne nacrtane linije: slobodan prostor je unija poligona prostora bez prepreka, njegove ivice su ORCA zidovi, a provjera sudara sa zidom računa udaljenost od tih linija, pa kosi zid nije stepenast. Mreža ćelija (centar ćelije u slobodnom prostoru = slobodna ćelija) koristi se samo za navigaciona polja (smjer prema cilju) i raspored agenata; tipka `P` u editoru je prikazuje. Postojeće `.txt` mape i dalje imaju zidove iz ćelija i rade kao ranije.
 
 Format `.poly` fajla je običan tekst, pa se mapa može napisati i ručno:
 
@@ -176,8 +174,6 @@ size 60 40                     # veličina svijeta [m]
 cell 1                         # veličina ćelije [m]
 space    2 2  58 2  58 14  24 14  16 22  16 38  2 38
 obstacle 20 6  23 6  23 9  20 9
-spawn    48 2  58 2  58 14  48 14
-goal     2 30  16 30  16 38  2 38
 ```
 
 Koordinate su u metrima, `x` raste udesno, a `y` prema dolje; zadnja tačka poligona se automatski spaja s prvom.

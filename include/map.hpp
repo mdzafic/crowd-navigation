@@ -55,9 +55,7 @@ namespace crowd
     enum class PolyKind : std::uint8_t
     {
         Space,      // unutrasnjost = slobodan prostor (vise poligona = unija)
-        Obstacle,   // unutrasnjost = zid (oduzima se od prostora)
-        Spawn,      // start oblast (S celije)
-        Goal        // ciljna oblast (G celije)
+        Obstacle    // unutrasnjost = zid (oduzima se od prostora)
     };
 
     struct PolyShape
@@ -77,8 +75,8 @@ namespace crowd
         //   cell C                          (opcionalno, default 1)
         //   space    x0 y0 x1 y1 x2 y2 ...  (bar 3 tacke)
         //   obstacle x0 y0 ...
-        //   spawn    x0 y0 ...
-        //   goal     x0 y0 ...
+        // Redovi 'spawn' i 'goal' iz starijih fajlova se preskacu (startovi i
+        // ciljevi se biraju u simulaciji, kao i za ostale mape).
         static bool parse(const std::string& text, PolyMap& out, std::string& err);
         static bool load(const std::string& path, PolyMap& out, std::string& err);
         std::string toText() const;
@@ -89,9 +87,8 @@ namespace crowd
     bool pointInPolygon(const std::vector<Vec2>& poly, float x, float y) noexcept;
 
     // Rasterizacija u mrezu celija: celija je slobodna ako joj je centar u nekom
-    // Space poligonu i ni u jednom Obstacle poligonu. S (G) celije = slobodne
-    // celije u Spawn (Goal) poligonima; bez Spawn (Goal) poligona sve slobodne
-    // celije su S (G). Rub mape je zid i dobija segmente kao i ostali zidovi.
+    // Space poligonu i ni u jednom Obstacle poligonu; sve slobodne celije su
+    // i S i G. Rub mape je zid i dobija segmente kao i ostali zidovi.
     // Mapa iz rasterize ima exact = true: zidovi u simulaciji su tacne linije
     // poligona, a celije sluze samo za navigacijska polja.
     bool rasterize(const PolyMap& pm, Map& out, std::string& err);

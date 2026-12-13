@@ -19,11 +19,10 @@ namespace
         Color col;
     };
     // redoslijed = PolyKind
-    const KindInfo KINDS[4] = {
+    constexpr int NKINDS = 2;
+    const KindInfo KINDS[NKINDS] = {
         {"1", "prostor",  {90, 160, 255, 255}},
         {"2", "prepreka", {240, 150, 60, 255}},
-        {"3", "start",    {90, 220, 120, 255}},
-        {"4", "cilj",     {240, 90, 90, 255}},
     };
 
     Vector2 rv(Vec2 v) { return {v.x, v.y}; }
@@ -94,7 +93,6 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
     Map raster;                            // pregled: kako ce simulacija vidjeti mapu
     std::string raster_err;
     bool dirty = true;
-    bool any_spawn = false, any_goal = false;
 
     std::string msg;
     bool msg_bad = false;
@@ -105,7 +103,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
     auto build_keys = [&]() {
         keys = {{"LMB", "tacka", -1}, {"ENTER/RMB", "zatvori poligon", -1},
                 {"BACKSPACE", "ponisti", -1}, {"DEL", "obrisi oblik", -1},
-                {"ESC", "odustani", -1}, {"1-4", "vrsta", -1},
+                {"ESC", "odustani", -1}, {"1/2", "prostor/prepreka", -1},
                 {"SHIFT", "bez poravnanja", -1}, {"CTRL+S", "snimi", -1},
                 {"N", "obrisi sve", -1}, {"P", "celije", show_raster ? 1 : 0},
                 {"G", "mreza", show_grid ? 1 : 0}, {"L", "zidovi", show_segments ? 1 : 0},
@@ -164,12 +162,6 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
             dirty = false;
             tris.clear();
             for (const PolyShape& s : pm.shapes) tris.push_back(triangulate(s.pts));
-            any_spawn = any_goal = false;
-            for (const PolyShape& s : pm.shapes)
-            {
-                any_spawn |= s.kind == PolyKind::Spawn;
-                any_goal  |= s.kind == PolyKind::Goal;
-            }
             raster_err.clear();
             if (!rasterize(pm, raster, raster_err) && pm.shapes.empty())
                 raster_err = "nacrtaj prostor: tipka 1, pa klikci tacke";
@@ -254,7 +246,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         }
 
         // ---- tastatura ----
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < NKINDS; ++k)
             if (IsKeyPressed(KEY_ONE + k) || IsKeyPressed(KEY_KP_1 + k)) kind = k;
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) close_polygon();
         if (IsKeyPressed(KEY_ESCAPE) && !cur.empty()) { cur.clear(); say("Poligon odbacen"); }
@@ -329,17 +321,12 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         DrawRectangleV({0.f, 0.f}, {W, H}, {26, 27, 34, 255});
         if (!show_raster)
         {
-            // tacan oblik: prostor svijetlo, prepreke boja pozadine, start/cilj providno
-            const PolyKind order[] = {PolyKind::Space, PolyKind::Obstacle, PolyKind::Spawn, PolyKind::Goal};
-            for (const PolyKind k : order)
+            // tacan oblik: prvo prostor (svijetlo), pa prepreke (boja pozadine)
+            for (const PolyKind k : {PolyKind::Space, PolyKind::Obstacle})
                 for (std::size_t s = 0; s < pm.shapes.size() && s < tris.size(); ++s)
-                {
-                    if (pm.shapes[s].kind != k) continue;
-                    const Color col = k == PolyKind::Space    ? Color{52, 56, 72, 255}
-                                    : k == PolyKind::Obstacle ? Color{26, 27, 34, 255}
-                                    : Fade(KINDS[static_cast<int>(k)].col, 0.22f);
-                    draw_tris(tris[s], col);
-                }
+                    if (pm.shapes[s].kind == k)
+                        draw_tris(tris[s], k == PolyKind::Space ? Color{52, 56, 72, 255}
+                                                                : Color{26, 27, 34, 255});
             if (show_segments && raster_err.empty())
                 for (const Segment& s : raster.segments)
                     DrawLineV(rv(s.a), rv(s.b), YELLOW);
@@ -352,27 +339,29 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
                 {
                     const std::size_t i = static_cast<std::size_t>(cy) * raster.w + cx;
                     if (raster.wall[i]) continue;
-                    Color col = {52, 56, 72, 255};
-                    if (any_spawn && raster.spawn[i]) col = {44, 86, 60, 255};
-                    if (any_goal && raster.goal[i])   col = {96, 46, 50, 255};
-                    if (any_spawn && any_goal && raster.spawn[i] && raster.goal[i]) col = {86, 80, 46, 255};
-                    DrawRectangleV({cx * c, cy * c}, {c, c}, col);
+                    DrawRectangleV({cx * c, cy * c}, {c, c}, Color{52, 56, 72, 255});
                 }
             if (show_segments)
                 for (const Segment& s : raster.segments)
                     DrawLineV(rv(s.a), rv(s.b), YELLOW);
         }
 
-        if (show_grid && pm.cell * cam.zoom >= 5.f)
+        // mreza: svaka celija kad je dovoljno zumirano, inace samo svakih 10 (ili 50) celija
+        int gstep = 0;
+        for (const int s : {1, 10, 50})
+            if (s * pm.cell * cam.zoom >= 6.f) { gstep = s; break; }
+        if (show_grid && gstep > 0)
         {
-            const int nx = static_cast<int>(std::floor(W / pm.cell));
-            const int ny = static_cast<int>(std::floor(H / pm.cell));
+            const int major = gstep == 1 ? 5 : 5 * gstep;
+            const float g = gstep * pm.cell;
+            const int nx = static_cast<int>(std::floor(W / g));
+            const int ny = static_cast<int>(std::floor(H / g));
             for (int i = 0; i <= nx; ++i)
-                DrawLineV({i * pm.cell, 0.f}, {i * pm.cell, H},
-                          i % 5 == 0 ? Color{70, 72, 88, 255} : Color{40, 42, 52, 255});
+                DrawLineV({i * g, 0.f}, {i * g, H},
+                          (i * gstep) % major == 0 ? Color{70, 72, 88, 255} : Color{40, 42, 52, 255});
             for (int j = 0; j <= ny; ++j)
-                DrawLineV({0.f, j * pm.cell}, {W, j * pm.cell},
-                          j % 5 == 0 ? Color{70, 72, 88, 255} : Color{40, 42, 52, 255});
+                DrawLineV({0.f, j * g}, {W, j * g},
+                          (j * gstep) % major == 0 ? Color{70, 72, 88, 255} : Color{40, 42, 52, 255});
         }
         DrawRectangleLinesEx({0.f, 0.f, W, H}, 2.f * px, {110, 110, 130, 255});
 
@@ -420,7 +409,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         int x = 10;
         DrawText("Crtanje mape", x, 8, 20, RAYWHITE);
         x += MeasureText("Crtanje mape", 20) + 24;
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < NKINDS; ++k)
         {
             const char* t = TextFormat("%s %s", KINDS[k].key, KINDS[k].name);
             const int w = MeasureText(t, 18) + 16;

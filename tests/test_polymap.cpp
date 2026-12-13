@@ -150,35 +150,23 @@ int main()
         CHECK(triangulate(Lr).size() == tri.size());
     }
 
-    // start/cilj oblasti; bez njih su sve slobodne celije S i G
+    // sve slobodne celije su S i G; stari redovi spawn/goal se preskacu
     {
         const PolyMap pm = mustParsePoly(
             "size 10 4\n"
             "space 0 0 10 0 10 4 0 4\n"
+            "obstacle 4 0 6 0 6 2 4 2\n"
             "spawn 0 0 2 0 2 4 0 4\n"
             "goal 8 0 10 0 10 4 8 4\n");
+        CHECK(pm.shapes.size() == 2);
         const Map m = mustRaster(pm);
         std::size_t ns = 0, ng = 0;
         for (std::size_t i = 0; i < m.spawn.size(); ++i) { ns += m.spawn[i]; ng += m.goal[i]; }
-        CHECK(ns == 8 && ng == 8);
-
-        Params p;
-        const Scenario sc = make_spawn_goal_scenario(m, 100, p);
-        CHECK(sc.agents.size() == 8);
-        for (std::size_t i = 0; i < sc.agents.size(); ++i)
-        {
-            CHECK(sc.agents.x[i] < 2.f);
-            CHECK(sc.agents.gx[i] > 8.f);
-        }
-
-        const Map all = mustRaster(mustParsePoly("size 3 3\nspace 0 0 3 0 3 3 0 3\n"));
-        ns = 0;
-        for (auto v : all.spawn) ns += v;
-        CHECK(ns == 9);
+        CHECK(countFree(m) == 36 && ns == 36 && ng == 36);
 
         // toText -> parse daje istu mapu
         const Map again = mustRaster(mustParsePoly(pm.toText()));
-        CHECK(again.wall == m.wall && again.spawn == m.spawn && again.goal == m.goal);
+        CHECK(again.wall == m.wall && again.segments.size() == m.segments.size());
     }
 
     // neispravni ulazi
@@ -193,8 +181,6 @@ int main()
         CHECK(!rasterize(mustParsePoly("size 5 5\nobstacle 0 0 1 0 1 1\n"), m, err));   // nema prostora
         CHECK(!rasterize(mustParsePoly("size 5 5\nspace 0 0 5 0 5 5 0 5\n"
                                        "obstacle 0 0 5 0 5 5 0 5\n"), m, err));         // sve zid
-        CHECK(!rasterize(mustParsePoly("size 5 5\nspace 0 0 2 0 2 2 0 2\n"
-                                       "spawn 3 3 5 3 5 5 3 5\n"), m, err));            // S van prostora
     }
 
     // simulacija na mapi s kosim zidovima: niko ne ulazi u zid, svi stignu
@@ -203,11 +189,11 @@ int main()
             "size 60 40\n"
             "space 2 2  58 2  58 14  24 14  16 22  16 38  2 38\n"
             "obstacle 20 6  23 6  23 9  20 9\n"
-            "obstacle 6 20  10 24  9 25  5 21\n"
-            "spawn 44 2  58 2  58 14  44 14\n"
-            "goal 2 28  16 28  16 38  2 38\n"));
+            "obstacle 6 20  10 24  9 25  5 21\n"));
         Params p;
-        const Scenario sc = make_spawn_goal_scenario(m, 40, p);
+        // start desno gore, cilj lijevo dolje (kao oblasti iz panela simulacije)
+        const Scenario sc = make_region_scenario(40, p, Region{44, 2, 58, 14},
+                                                 Region{2, 28, 16, 38}, &m);
         CHECK(sc.agents.size() == 40);
         Sim sim(sc.agents, sc.world, p, &m);
         std::size_t reached = 0;
