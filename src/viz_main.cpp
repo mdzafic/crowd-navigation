@@ -358,7 +358,6 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     // desni klik + povuci = start oblast, SHIFT + desni klik + povuci = ciljna oblast
     bool sel_active = false, sel_goal = false;
     Vector2 sel_a{}, sel_b{};
-    bool panning = false;
 
     ViewerExit exit_to = ViewerExit::Quit;
     // dugme "Uredi mapu" (samo za nacrtanu mapu): u gornjoj traci,
@@ -462,16 +461,6 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
         if (IsWindowResized())
             refit_or_recenter(cam_user, cam);
 
-        // pan samo ako klik nije poceo na panelu
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) panning = !over_panel();
-        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) panning = false;
-        if (panning)
-        {
-            Vector2 d = GetMouseDelta();
-            cam.target.x -= d.x / cam.zoom;
-            cam.target.y -= d.y / cam.zoom;
-            if (d.x != 0.f || d.y != 0.f) cam_user = true;
-        }
         float wheel = GetMouseWheelMove();
         if (wheel != 0.f && !over_panel())
         {
@@ -677,7 +666,7 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
                      10, 8, 20, RAYWHITE);
             draw_key_bar({{"L", "konture zidova", show_segments ? 1 : 0},
                           {"HOME", "kamera", -1}, {"F11", "fullscreen", -1},
-                          {"tocak", "zoom", -1}, {"LMB", "pan", -1}});
+                          {"tocak", "zoom", -1}});
         }
         else
         {
@@ -692,8 +681,7 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
                 {"R", "reset", -1}, {"E", "raspored", show_panel ? 1 : 0},
                 {"RMB", "start obl.", -1}, {"SHIFT+RMB", "cilj obl.", -1},
                 {"HOME", "kamera", -1},
-                {"F11", "fullscreen", -1}, {"tocak", "zoom", -1},
-                {"LMB", "pan", -1}};
+                {"F11", "fullscreen", -1}, {"tocak", "zoom", -1}};
             if (cfg.drawn) key_items.insert(key_items.begin(), KeyItem{"M", "uredi mapu", -1});
             if (cfg.maps) key_items.insert(key_items.begin(), KeyItem{"TAB", "mape", show_maps ? 1 : 0});
             const int key_bar_h = key_bar_height(key_items);

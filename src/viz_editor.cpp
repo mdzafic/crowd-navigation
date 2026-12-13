@@ -136,7 +136,7 @@ EditorResult run_map_editor(PolyMap& pm)
 
     std::vector<KeyItem> keys;
     auto build_keys = [&]() {
-        keys = {{"LMB", "tacka", -1}, {"ENTER/RMB", "zatvori poligon", -1},
+        keys = {{"ENTER/RMB", "zatvori poligon", -1},
                 {"BACKSPACE", "ponisti", -1}, {"DEL", "obrisi oblik", -1},
                 {"ESC", "odustani", -1}, {"1/2", "prostor/prepreka", -1},
 
