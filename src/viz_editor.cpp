@@ -70,7 +70,7 @@ namespace
     }
 }
 
-EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
+EditorResult run_map_editor(PolyMap& pm, const std::string& save_path, bool menu)
 {
     SetExitKey(KEY_NULL);   // ESC = odustani od poligona koji se crta, ne zatvara prozor
     rlDisableBackfaceCulling();
@@ -114,6 +114,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
                 {"G", "mreza", show_grid ? 1 : 0}, {"L", "zidovi", show_segments ? 1 : 0},
                 {"F5/SPACE", "simuliraj", -1}, {"RMB+povuci", "pan", -1}, {"tocak", "zoom", -1},
                 {"HOME", "kamera", -1}};
+        if (menu) keys.insert(keys.begin(), KeyItem{"TAB", "mape", -1});
     };
     build_keys();
 
@@ -182,6 +183,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         const float sw_f = static_cast<float>(GetScreenWidth());
         const Rectangle sim_btn  = {sw_f - 230.f, 8.f, 220.f, HUD_TOP - 16.f};
         const Rectangle save_btn = {sim_btn.x - 130.f, 8.f, 120.f, HUD_TOP - 16.f};
+        const Rectangle menu_btn = {save_btn.x - 130.f, 8.f, 120.f, HUD_TOP - 16.f};
         const bool lmb = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
         if (lmb && CheckCollisionPointRec(mouse, save_btn)) save();
         const bool want_sim = IsKeyPressed(KEY_F5) || IsKeyPressed(KEY_SPACE) ||
@@ -304,6 +306,16 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
                 const Rectangle v = view_rect();
                 cam.offset = {v.x + v.width / 2.f, v.y + v.height / 2.f};
             }
+        }
+        if (menu && (IsKeyPressed(KEY_TAB) || (lmb && CheckCollisionPointRec(mouse, menu_btn))))
+        {
+            if (!pm.shapes.empty())
+            {
+                std::string err;
+                if (!pm.save(save_path, err)) std::fprintf(stderr, "%s\n", err.c_str());
+            }
+            result = EditorResult::Menu;
+            break;
         }
         if (want_sim)
         {
@@ -466,6 +478,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
             DrawText(text, static_cast<int>(r.x + (r.width - w) / 2),
                      static_cast<int>(r.y + (r.height - fs) / 2), fs, RAYWHITE);
         };
+        if (menu) button(menu_btn, "Mape", Color{40, 42, 56, 255}, Color{60, 64, 84, 255});
         button(save_btn, "Snimi", Color{40, 42, 56, 255}, Color{60, 64, 84, 255});
         button(sim_btn, "Pokreni simulaciju", Color{50, 80, 160, 255}, Color{70, 110, 200, 255});
         key_bar(keys, true);
