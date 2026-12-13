@@ -144,7 +144,7 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     constexpr int SB = 230;          // sirina bocne trake [px]
     constexpr int HUD_TOP = 58, HUD_BOTTOM = 30;
     // TAB: desni panel za izbor mape
-    constexpr int RB = 310;          // sirina desnog panela [px]
+    constexpr int RB = SB;           // sirina desnog panela [px] = lijeve trake
     bool show_maps = cfg.maps && cfg.show_maps && *cfg.show_maps;
     float maps_scroll = 0.f;
 
