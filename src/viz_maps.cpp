@@ -104,13 +104,26 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
     const float x = r.x + pad;
     DrawText("Mape", static_cast<int>(x), static_cast<int>(y), 20, RAYWHITE);
     y += 34.f;
-    // dimenzije jednom za sve: male (i velike) mape su iste velicine
+    // dimenzije jednom za sve: standardna mala (i velika) velicina je ona koju
+    // ima najvise mapa; mapa druge velicine na dugmetu ima svoje dimenzije
+    auto most_common = [&](bool small, int& w, int& h) {
+        std::map<std::pair<int, int>, int> cnt;
+        for (const MapGroup& g : cat.groups)
+        {
+            const MapVariant& v = small ? g.small : g.big;
+            if (!v.path.empty()) ++cnt[{v.w, v.h}];
+        }
+        w = h = 0;
+        int best = 0;
+        for (const auto& [wh, c] : cnt)
+            if (c > best) { best = c; w = wh.first; h = wh.second; }
+    };
     int sw = 0, shh = 0, bw_ = 0, bh = 0;
-    for (const MapGroup& g : cat.groups)
-    {
-        if (sw == 0 && !g.small.path.empty()) { sw = g.small.w; shh = g.small.h; }
-        if (bw_ == 0 && !g.big.path.empty()) { bw_ = g.big.w; bh = g.big.h; }
-    }
+    most_common(true, sw, shh);
+    most_common(false, bw_, bh);
+    auto label = [](const MapVariant& v, const char* name, int w, int h) -> const char* {
+        return (v.w == w && v.h == h) ? name : TextFormat("%dx%d", v.w, v.h);
+    };
     if (sw > 0)
     {
         DrawText(TextFormat("mala:   %d x %d m", sw, shh), static_cast<int>(x), static_cast<int>(y), 18, c_dim);
@@ -127,11 +140,11 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
         DrawText(g.label.c_str(), static_cast<int>(x), static_cast<int>(y), 18, c_text);
         y += 24.f;
         if (!g.small.path.empty() &&
-            button({x, y, bw, 30.f}, "mala", c_small,
+            button({x, y, bw, 30.f}, label(g.small, "mala", sw, shh), c_small,
                    g.small.path == current))
             pick = {MapPick::Kind::TxtMap, g.small.path};
         if (!g.big.path.empty() &&
-            button({x + bw + gap, y, bw, 30.f}, "velika", c_big,
+            button({x + bw + gap, y, bw, 30.f}, label(g.big, "velika", bw_, bh), c_big,
                    g.big.path == current))
             pick = {MapPick::Kind::TxtMap, g.big.path};
         y += 40.f;
