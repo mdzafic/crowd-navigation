@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
-#include "map.hpp"
 
 namespace fs = std::filesystem;
 
@@ -41,7 +40,6 @@ void MapCatalog::scan(const std::string& maps_dir)
 {
     dir = maps_dir;
     groups.clear();
-    polys.clear();
     std::map<std::string, MapGroup> by_key;   // sortirano po imenu
     std::error_code ec;
     for (const fs::directory_entry& e : fs::directory_iterator(dir, ec))
@@ -60,17 +58,8 @@ void MapCatalog::scan(const std::string& maps_dir)
             g.label = pretty(key);
             (mini ? g.small : g.big) = v;
         }
-        else if (ext == ".poly")
-        {
-            crowd::PolyMap pm;
-            std::string err;
-            if (!crowd::PolyMap::load(path, pm, err)) continue;
-            polys.push_back({path, stem, pm.width, pm.height});
-        }
     }
     for (auto& kv : by_key) groups.push_back(kv.second);
-    std::sort(polys.begin(), polys.end(),
-              [](const PolyEntry& a, const PolyEntry& b) { return a.label < b.label; });
 }
 
 std::string MapCatalog::default_map() const
@@ -82,16 +71,6 @@ std::string MapCatalog::default_map() const
     for (const MapGroup& g : groups)
         if (!g.small.path.empty()) return g.small.path;
     return "";
-}
-
-std::string MapCatalog::new_poly_path() const
-{
-    for (int i = 1;; ++i)
-    {
-        const std::string p = (fs::path(dir) / ("nova_mapa_" + std::to_string(i) + ".poly")).generic_string();
-        std::error_code ec;
-        if (!fs::exists(p, ec)) return p;
-    }
 }
 
 MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& current, float& scroll)
@@ -144,24 +123,12 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
     DrawLine(static_cast<int>(x), static_cast<int>(y), static_cast<int>(r.x + r.width - pad),
              static_cast<int>(y), Color{50, 50, 62, 255});
     y += 12.f;
-    DrawText("Nacrtane mape", static_cast<int>(x), static_cast<int>(y), 18, c_text);
-    y += 26.f;
-    if (cat.polys.empty())
-    {
-        DrawText("(jos nema)", static_cast<int>(x), static_cast<int>(y), 16, c_dim);
-        y += 26.f;
-    }
-    for (const PolyEntry& e : cat.polys)
-    {
-        if (button({x, y, r.width - 2.f * pad, 34.f}, TextFormat("%s   %.0fx%.0f", e.label.c_str(), e.w, e.h),
-                   c_big, e.path == current))
-            pick = {MapPick::Kind::PolyMap, e.path};
-        y += 42.f;
-    }
-    y += 6.f;
-    if (button({x, y, r.width - 2.f * pad, 38.f}, "Nacrtaj novu mapu", Color{40, 110, 80, 255}, false, 18))
-        pick = {MapPick::Kind::NewDrawing, cat.new_poly_path()};
-    y += 52.f;
+    if (button({x, y, r.width - 2.f * pad, 38.f}, "Nacrtaj mapu", Color{40, 110, 80, 255},
+               current.empty(), 18))
+        pick = {MapPick::Kind::Drawing, ""};
+    y += 46.f;
+    DrawText("nacrtana mapa se ne snima", static_cast<int>(x), static_cast<int>(y), 14, c_dim);
+    y += 30.f;
     DrawText("TAB = zatvori panel", static_cast<int>(x), static_cast<int>(y), 14, c_dim);
     y += 24.f;
     EndScissorMode();

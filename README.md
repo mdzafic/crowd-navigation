@@ -150,28 +150,26 @@ Skripta pokreće `build\crowd_bench.exe` i rezultate sprema u `results\bench.csv
  
 ### Vizualizacija i crtanje mape
 
-Najlakše je pokrenuti program bez argumenata (na Windowsu `.\build\crowd_viz.exe`). Odmah se učitava velika mapa Pravougaonik (700 x 400 m, 200 agenata). Desni panel s mapama otvara se tipkom `TAB` ili dugmetom **Mape** u gornjoj traci (kao lijevi panel tipkom `E`): svaka mapa ima malu (`ime_mini.txt`, 200 x 100) i veliku (`ime.txt`, 700 x 400) verziju, ispod su nacrtane `.poly` mape i dugme **Nacrtaj novu mapu**. Klik na mapu je učitava u istom prozoru, s brojem agenata iz polja N u lijevom panelu. Trenutna mapa je uokvirena žutom bojom. Nova mapa ubačena u `maps/` sama se pojavi u panelu.
+Najlakše je pokrenuti program bez argumenata (na Windowsu `.\build\crowd_viz.exe`). Odmah se učitava velika mapa Pravougaonik (700 x 400 m, 200 agenata). Desni panel s mapama otvara se tipkom `TAB` ili dugmetom **Mape** u gornjoj traci (kao lijevi panel tipkom `E`): svaka mapa ima malu (`ime_mini.txt`, 200 x 100) i veliku (`ime.txt`, 700 x 400) verziju, a ispod je dugme **Nacrtaj mapu**. Klik na mapu je učitava u istom prozoru, s brojem agenata iz polja N u lijevom panelu. Trenutna mapa je uokvirena žutom bojom. Nova mapa ubačena u `maps/` sama se pojavi u panelu.
 
 Pojedinačni načini rada mogu se pokrenuti i direktno:
 
 ```bash
 ./build/crowd_viz                          # veliki Pravougaonik, mape u desnom panelu (TAB)
 ./build/crowd_viz --sim maps/labirint.txt 200
-./build/crowd_viz --sim maps/moja.poly 150    # .poly mapa: simulacija, a "Uredi mapu" otvara editor
-./build/crowd_viz --draw                   # nova mapa 700 x 400 m (kao velike mape), snima se u maps/nacrtana.poly
-./build/crowd_viz --draw maps/moja.poly 80 50 300   # fajl, širina, visina [m], broj agenata
+./build/crowd_viz --draw 300               # odmah crtanje mape 700 x 400 m, 300 agenata
 ```
 
-U modu `--draw` oblik prostora se zadaje ručno: klikom se dodaju tačke, svaka nova tačka se spaja linijom sa prethodnom, a `ENTER`, desni klik ili klik na prvu tačku zatvara poligon. Vrsta poligona se bira tipkama:
+Pri crtanju mape (dugme **Nacrtaj mapu** ili `--draw`) oblik prostora se zadaje ručno: klikom se dodaju tačke, svaka nova tačka se spaja linijom sa prethodnom, a `ENTER`, desni klik ili klik na prvu tačku zatvara poligon. Vrsta poligona se bira tipkama:
 
 | Tipka | Poligon | Značenje |
 |---|---|---|
 | `1` | prostor | unutrašnjost je slobodan prostor (više poligona se spaja) |
 | `2` | prepreka | unutrašnjost je zid (stubovi, pregrade) |
 
-Tačke se poravnavaju na mrežu ćelija (`SHIFT` = bez poravnanja). `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, dugme **Snimi** (ili `CTRL+S`) snima, a dugme **Pokreni simulaciju** (ili `SPACE` / `F5`) snima i odmah pokreće simulaciju u istom prozoru. Startovi i ciljevi agenata biraju se u simulaciji, kao i za ostale mape (panel lijevo, `RMB` / `SHIFT+RMB` po mapi). Iz simulacije dugme **Uredi mapu** u gornjoj traci (ili `M`) vraća u editor, pa se mapa može mijenjati i ponovo pokretati bez gašenja programa. Zidovi u simulaciji su tačne nacrtane linije: slobodan prostor je unija poligona prostora bez prepreka, njegove ivice su ORCA zidovi, a provjera sudara sa zidom računa udaljenost od tih linija, pa kosi zid nije stepenast. Mreža ćelija (centar ćelije u slobodnom prostoru = slobodna ćelija) koristi se samo za navigaciona polja (smjer prema cilju) i raspored agenata; tipka `P` u editoru je prikazuje. Postojeće `.txt` mape i dalje imaju zidove iz ćelija i rade kao ranije.
+Tačke se poravnavaju na mrežu ćelija (`SHIFT` = bez poravnanja). `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, `N` (dvaput) briše sve, a dugme **Pokreni simulaciju** (ili `SPACE` / `F5`) odmah pokreće simulaciju u istom prozoru. Nacrtana mapa se ne snima u fajl: postoji dok je program otvoren, pa **Nacrtaj mapu** nakon prelaska na drugu mapu nastavlja zadnji crtež. Startovi i ciljevi agenata biraju se u simulaciji, kao i za ostale mape (panel lijevo, `RMB` / `SHIFT+RMB` po mapi). Iz simulacije dugme **Uredi mapu** u gornjoj traci (ili `M`) vraća u editor, pa se mapa može mijenjati i ponovo pokretati bez gašenja programa. Zidovi u simulaciji su tačne nacrtane linije: slobodan prostor je unija poligona prostora bez prepreka, njegove ivice su ORCA zidovi, a provjera sudara sa zidom računa udaljenost od tih linija, pa kosi zid nije stepenast. Mreža ćelija (centar ćelije u slobodnom prostoru = slobodna ćelija) koristi se samo za navigaciona polja (smjer prema cilju) i raspored agenata; tipka `P` u editoru je prikazuje. Postojeće `.txt` mape i dalje imaju zidove iz ćelija i rade kao ranije.
 
-Format `.poly` fajla je običan tekst, pa se mapa može napisati i ručno:
+Za benchmark (`crowd_bench --map`) mapa zadana poligonima može se napisati i ručno kao `.poly` fajl (običan tekst):
 
 ```text
 size 60 40                     # veličina svijeta [m]

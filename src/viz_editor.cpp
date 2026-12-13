@@ -70,16 +70,11 @@ namespace
     }
 }
 
-EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
+EditorResult run_map_editor(PolyMap& pm)
 {
     SetExitKey(KEY_NULL);   // ESC = odustani od poligona koji se crta, ne zatvara prozor
     rlDisableBackfaceCulling();
-    {
-        std::string name = save_path;
-        const std::size_t slash = name.find_last_of("/\\");
-        if (slash != std::string::npos) name = name.substr(slash + 1);
-        SetWindowTitle(("Simulacija navigacije gomile \xE2\x80\x94 crtanje mape: " + name).c_str());
-    }
+    SetWindowTitle("Simulacija navigacije gomile \xE2\x80\x94 crtanje mape");
 
     constexpr int HUD_TOP = 62;
     if (pm.shapes.empty())   // prazna mapa -> uvijek veliki prostor
@@ -109,7 +104,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         keys = {{"LMB", "tacka", -1}, {"ENTER/RMB", "zatvori poligon", -1},
                 {"BACKSPACE", "ponisti", -1}, {"DEL", "obrisi oblik", -1},
                 {"ESC", "odustani", -1}, {"1/2", "prostor/prepreka", -1},
-                {"SHIFT", "bez poravnanja", -1}, {"CTRL+S", "snimi", -1},
+                {"SHIFT", "bez poravnanja", -1},
                 {"N", "obrisi sve", -1}, {"P", "celije", show_raster ? 1 : 0},
                 {"G", "mreza", show_grid ? 1 : 0}, {"L", "zidovi", show_segments ? 1 : 0},
                 {"F5/SPACE", "simuliraj", -1}, {"RMB+povuci", "pan", -1}, {"tocak", "zoom", -1},
@@ -135,12 +130,6 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
 
     Vector2 rmb_start{};
     bool rmb_drag = false;
-
-    auto save = [&]() {
-        std::string err;
-        if (pm.save(save_path, err)) say("Snimljeno u " + save_path);
-        else say(err, true);
-    };
 
     auto close_polygon = [&]() {
         if (cur.size() >= 2 && std::fabs(cur.back().x - cur.front().x) < 1e-6f &&
@@ -176,14 +165,11 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
         const int bar_h = key_bar(keys, false);
         const bool over_hud = mouse.y < HUD_TOP || mouse.y > GetScreenHeight() - bar_h;
         const bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-        const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
 
-        // dugmad u gornjoj traci (desno): [Snimi] [Pokreni simulaciju]
+        // dugme u gornjoj traci (desno): [Pokreni simulaciju]
         const float sw_f = static_cast<float>(GetScreenWidth());
         const Rectangle sim_btn  = {sw_f - 230.f, 8.f, 220.f, HUD_TOP - 16.f};
-        const Rectangle save_btn = {sim_btn.x - 130.f, 8.f, 120.f, HUD_TOP - 16.f};
         const bool lmb = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-        if (lmb && CheckCollisionPointRec(mouse, save_btn)) save();
         const bool want_sim = IsKeyPressed(KEY_F5) || IsKeyPressed(KEY_SPACE) ||
                               (lmb && CheckCollisionPointRec(mouse, sim_btn));
 
@@ -273,8 +259,7 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
             pm.shapes.erase(pm.shapes.begin() + hovered);
             dirty = true;
         }
-        if (ctrl && IsKeyPressed(KEY_S)) save();
-        if (!ctrl && IsKeyPressed(KEY_N))
+        if (IsKeyPressed(KEY_N))
         {
             if (GetTime() - clear_armed < 2.0)
             {
@@ -314,7 +299,6 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
                 say("Ne moze se simulirati: " + err, true);
             else
             {
-                if (!pm.save(save_path, err)) std::fprintf(stderr, "%s\n", err.c_str());
                 result = EditorResult::Simulate;
                 break;
             }
@@ -466,7 +450,6 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
             DrawText(text, static_cast<int>(r.x + (r.width - w) / 2),
                      static_cast<int>(r.y + (r.height - fs) / 2), fs, RAYWHITE);
         };
-        button(save_btn, "Snimi", Color{40, 42, 56, 255}, Color{60, 64, 84, 255});
         button(sim_btn, "Pokreni simulaciju", Color{50, 80, 160, 255}, Color{70, 110, 200, 255});
         key_bar(keys, true);
         EndDrawing();
