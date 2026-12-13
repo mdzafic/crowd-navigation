@@ -2,6 +2,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <stdexcept>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace crowd
 {
@@ -44,9 +48,104 @@ namespace crowd
             ring_begin_[r] += ring_begin_[r - 1];
     }
 
+    void Grid::set_parallel_build(bool enabled)
+    {
+        parallel_build_ = enabled;
+#ifdef _OPENMP
+        if (!enabled)
+        {
+            std::vector<std::int32_t>().swap(thread_hist_);
+            return;
+        }
+
+        const std::size_t cells = cell_start_.size() - 1;
+        const std::size_t max_threads = static_cast<std::size_t>(
+            std::max(1, omp_get_max_threads()));
+        if (cells > thread_hist_.max_size() / max_threads)
+            throw std::length_error("Parallel grid histogram exceeds vector capacity.");
+        const std::size_t required = max_threads * cells;
+        if (thread_hist_.size() < required)
+            thread_hist_.resize(required);
+#endif
+    }
+
     void Grid::build(const float* x, const float* y, std::size_t n)
     {
         const std::size_t cells = static_cast<std::size_t>(W_) * static_cast<std::size_t>(H_);
+
+#ifdef _OPENMP
+        if (parallel_build_)
+        {
+            const std::size_t max_threads = static_cast<std::size_t>(
+                std::max(1, omp_get_max_threads()));
+            if (cells > thread_hist_.max_size() / max_threads)
+                throw std::length_error("Parallel grid histogram exceeds vector capacity.");
+            const std::size_t required = max_threads * cells;
+            if (thread_hist_.size() < required)
+                thread_hist_.resize(required);
+
+#pragma omp parallel
+            {
+                const int tid = omp_get_thread_num();
+                const int team = omp_get_num_threads();
+                std::int32_t* const local_hist =
+                    thread_hist_.data() + static_cast<std::size_t>(tid) * cells;
+                std::fill(local_hist, local_hist + cells, 0);
+
+#pragma omp for schedule(static)
+                for (std::size_t i = 0; i < n; ++i)
+                    cell_of_[i] = cell_index(cell_x(x[i]), cell_y(y[i]));
+
+#pragma omp for schedule(static)
+                for (std::size_t i = 0; i < n; ++i)
+                    ++local_hist[cell_of_[i]];
+
+#pragma omp for schedule(static)
+                for (std::size_t c = 0; c < cells; ++c)
+                {
+                    std::int64_t count = 0;
+                    for (int t = 0; t < team; ++t)
+                        count += thread_hist_[static_cast<std::size_t>(t) * cells + c];
+                    cell_start_[c + 1] = static_cast<std::int32_t>(count);
+                }
+
+#pragma omp single
+                {
+                    cell_start_[0] = 0;
+                    for (std::size_t c = 0; c < cells; ++c)
+                        cell_start_[c + 1] += cell_start_[c];
+                }
+
+#pragma omp for schedule(static)
+                for (std::size_t c = 0; c < cells; ++c)
+                {
+                    std::int32_t offset = cell_start_[c];
+                    for (int t = 0; t < team; ++t)
+                    {
+                        std::int32_t& slot =
+                            thread_hist_[static_cast<std::size_t>(t) * cells + c];
+                        const std::int32_t count = slot;
+                        slot = offset;
+                        offset += count;
+                    }
+                }
+
+                // Static contiguous chunks and thread-ordered offsets preserve
+                // the same within-cell agent order as the serial scatter.
+#pragma omp for schedule(static)
+                for (std::size_t i = 0; i < n; ++i)
+                {
+                    const std::int32_t cell = cell_of_[i];
+                    const std::int32_t p = local_hist[cell]++;
+                    sorted_ids_[p] = static_cast<std::int32_t>(i);
+                    pos_of_[i] = p;
+                    sx_[p] = x[i];
+                    sy_[p] = y[i];
+                }
+            }
+            return;
+        }
+#endif
 
         // 1) indeks celije svakog agenta
         for (std::size_t i = 0; i < n; ++i)

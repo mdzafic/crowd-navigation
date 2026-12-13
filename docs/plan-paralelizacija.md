@@ -72,13 +72,17 @@ Plan za fazu paralelizacije serijske verzije na CPU-u (OpenMP). Vezan je za tren
 - Svakih K koraka (npr. 10) SoA nizovi agenata preuređuju se po indeksu ćelije. Tada susjedni `i` u petlji imaju i prostorno bliske susjede, pa niti dobijaju kompaktne regije.
 - Pažnja: ovo mijenja redoslijed, pa se hash poredi sa serijskom verzijom koja radi isto sortiranje.
 
+**Stanje (2026-12-07):** implementirano kroz `Sim::set_reorder_interval(K)` i benchmark opciju `--reorder K`. Preuređivanje je isključeno sa `K=0` po defaultu; stabilni ID-evi i sve zavisne SoA/neighbor strukture se permutuju ili remapiraju. `test_parallel` potvrđuje serijsku/paralelnu bit-identičnost za K=10, 50 i 200. Puna matrica N={1000, 5000, 20000}, K={0, 10, 50, 200}, niti={1, 2, 3, 4, 6, 8, 12} završena je sa pet mjerenih ponavljanja; sirovi rezultati i trošak sortiranja su u `results/bench.csv`, analiza u `docs/openmp-log.md`. Rezultati zavise od N i broja niti, zato se K=0 zadržava kao zadana vrijednost.
+
 ### EXP-012: paralelna gradnja mreže
 
-- Mreža je oko 0.06 od 13 ms (manje od 1%). Po Amdahlu je to s jednom niti zanemarivo, ali s 8 niti udio raste na nekoliko procenata. Radi se zadnja i mjeri se stvarna dobit.
+- Stara procjena EXP-007 bila je oko 0.06 od 13 ms. Ponovljena mjerenja pokazuju da udio zavisi od N i niti (oko 0.6–6.2%); vidi rezultate u `docs/openmp-log.md`.
 - Korak 1 (`cell_of_`) je trivijalan `parallel for`.
 - Histogram: lokalni histogram po niti, pa prefix sum preko (ćelija, nit). Svaka nit tako dobije svoj početni offset u svakoj ćeliji.
 - Scatter: isti `schedule(static)` kao u histogramu, pa je redoslijed identičan serijskom i rezultat je ponovo bit-identičan.
 - Klasičan memory bound primjer: očekuje se slabo skaliranje, do 2 ili 3 niti.
+
+**Stanje (2026-12-07):** implementirano kao eksperimentalna opcija `--parallel-grid-build`, isključena po defaultu. `test_grid` potvrđuje isti `cell_start`, `sorted_ids` i `k_nearest` rezultat za 1, 2, 3, 4, 6, 8 i 12 niti. Benchmark poređenje (N=1000/5000/20000, pet mjerenih ponavljanja) pokazalo je da je paralelna `Grid::build()` sporija u svim konfiguracijama i uglavnom povećava ukupno vrijeme koraka; zato se opcija ne preporučuje za normalne simulacije. Metoda, puna matrica i odluka su u `docs/openmp-log.md`, sirovi podaci u `results/bench.csv`.
 
 ## 4. Analiza za izvještaj
 
@@ -94,3 +98,11 @@ Plan za fazu paralelizacije serijske verzije na CPU-u (OpenMP). Vezan je za tren
 2. Data race-ovi (odjeljak 2).
 3. EXP-007 → EXP-008: nakon ovoga postoji ispravna i izmjerena OpenMP verzija.
 4. EXP-009 do EXP-012: optimizacije koje pokazuju da se nije stalo na "radi".
+
+## Faza 7: kontrolisano ponovljeno skaliranje i lokalne optimizacije
+
+EXP-007 je ponovljen na AMD Ryzen 5 5625U (6 fizickih / 12 logickih procesora), `schedule(static)`, N=20000 i matrici niti 1, 2, 3, 4, 6, 8, 12. Medijan je 12.6945 ms sa 1 niti, 2.8746 ms sa 6 niti i 2.2415 ms sa 12 niti; 6→12 daje 1.282x ubrzanje kroz SMT. Stari rezultati sa i5-8350U nisu direktno uporedivi. Metoda i svi brojevi su u `docs/openmp-log.md` i `results/bench.csv`.
+
+`Sim::step()` sada ponovo koristi wall ORCA scratch prostor po niti umjesto alokacije vektora u svakom koraku. Bit-identicnost je sacuvana. A/B medijani na `labirint_mini` i `vrata` su bili nizi u svim ispitivanim konfiguracijama, ali varijabilnost i pomaci u drugim fazama ne daju pouzdan dokaz velicine ubrzanja; detalji su zabiljezeni kao indikativni, ne konacna tvrdnja.
+
+Spajanje kolinearnih wall segmenata nije zadrzano: prototip je promijenio hash simulacije na postojecim mapama, pa zahtjev za istim rezultatom nije ispunjen. TODO u `src/map.cpp` ostaje otvoren dok ne postoji pristup koji cuva ORCA ogranicenja i hash.

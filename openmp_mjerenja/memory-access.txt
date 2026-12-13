@@ -1,0 +1,47 @@
+Elapsed Time: 7.707s
+    CPU Time: 58.740s
+    Performance-core (P-core)
+        Memory Bound: 4.7% of Pipeline Slots
+            L1 Bound: 12.2% of Clockticks
+            L2 Bound: 1.1% of Clockticks
+            L3 Bound: 2.3% of Clockticks
+            DRAM Bound: 0.0% of Clockticks
+            Store Bound: 1.8% of Clockticks
+    Efficient-core (E-core)
+        Memory Bound: 0.0% of Clockticks
+            L1 Bound: 0.0% of Clockticks
+            L2 Bound: 4.9% of Clockticks
+            L3 Bound: 5.7% of Clockticks
+    Uncore
+        DRAM Bandwidth Bound: 0.0% of Elapsed Time
+    Loads: 72,728,281,783
+    Stores: 28,476,154,259
+    LLC Miss Count: 0
+    Total Thread Count: 19
+    Paused Time: 0s
+
+Bandwidth Utilization
+Bandwidth Domain  Platform Maximum  Observed Maximum  Average  % of Elapsed Time with High BW Utilization(%)
+----------------  ----------------  ----------------  -------  ---------------------------------------------
+DRAM, GB/sec      26                           7.500    0.676                                           0.0%
+Collection and Platform Info
+    Application Command Line: .\build-gcc-omp\crowd_bench.exe "1" "--n" "20000" "--threads" "16" "--schedule" "guided,16" "--measure-steps" "3000" 
+    Operating System: Microsoft Windows 11
+    Computer Name: DESKTOP-VV6F2P1
+    Result Size: 634.4 MB 
+    Collection start time: 22:25:01 07/12/2026 UTC
+    Collection stop time: 22:25:09 07/12/2026 UTC
+    Collector Type: Event-based sampling driver
+    CPU
+        Name: Intel(R) microarchitecture code named Raptorlake-P
+        Frequency: 3.187 GHz
+        Logical CPU Count: 16
+        Max DRAM Single-Package Bandwidth: 26.000 GB/s
+        Cache Allocation Technology
+            Level 2 capability: not detected
+            Level 3 capability: not detected
+
+If you want to skip descriptions of detected performance issues in the report,
+enter: vtune -report summary -report-knob show-issues=false -r <my_result_dir>.
+Alternatively, you may view the report in the csv format: vtune -report
+<report_name> -format=csv.

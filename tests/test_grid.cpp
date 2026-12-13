@@ -5,6 +5,9 @@
 #include <vector>
 #include "grid.hpp"
 #include "scenario.hpp"
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 using namespace crowd;
 
@@ -96,6 +99,64 @@ static bool check(std::size_t n, float spacing, bool shuffle_to_edges)
     return true;
 }
 
+static bool check_parallel_build()
+{
+    Params p;
+    Scenario s = make_antipodal_disk(800, p, 0.6f);
+    const std::size_t n = s.agents.size();
+    const float radius = p.interaction_radius();
+
+    Grid serial(s.world, radius, n);
+    serial.build(s.agents.x.data(), s.agents.y.data(), n);
+
+#ifdef _OPENMP
+    omp_set_dynamic(0);
+    const int thread_counts[] = {1, 2, 3, 4, 6, 8, 12};
+#else
+    const int thread_counts[] = {1};
+#endif
+
+    std::vector<std::int32_t> serial_ids(p.max_neighbors), parallel_ids(p.max_neighbors);
+    std::vector<float> serial_d2(p.max_neighbors), parallel_d2(p.max_neighbors);
+    for (const int threads : thread_counts)
+    {
+#ifdef _OPENMP
+        omp_set_num_threads(threads);
+#endif
+        Grid parallel(s.world, radius, n);
+        parallel.set_parallel_build(true);
+        parallel.build(s.agents.x.data(), s.agents.y.data(), n);
+        if (parallel.cell_start() != serial.cell_start() ||
+            parallel.sorted_ids() != serial.sorted_ids())
+        {
+            std::printf("GRESKA: parallel grid histogram/scatter differs at %d threads\n",
+                        threads);
+            return false;
+        }
+
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const std::size_t serial_count = serial.k_nearest(
+                i, radius, p.max_neighbors, serial_ids.data(), serial_d2.data());
+            const std::size_t parallel_count = parallel.k_nearest(
+                i, radius, p.max_neighbors, parallel_ids.data(), parallel_d2.data());
+            if (parallel_count != serial_count ||
+                !std::equal(serial_ids.begin(), serial_ids.begin() + serial_count,
+                            parallel_ids.begin()) ||
+                !std::equal(serial_d2.begin(), serial_d2.begin() + serial_count,
+                            parallel_d2.begin()))
+            {
+                std::printf("GRESKA: parallel grid neighbor order differs at %d threads, agent %zu\n",
+                            threads, i);
+                return false;
+            }
+        }
+        std::printf("OK  parallel_grid_build threads=%d (stable cell and agent order)\n",
+                    threads);
+    }
+    return true;
+}
+
 int main()
 {
     bool ok = true;
@@ -105,6 +166,7 @@ int main()
     ok &= check(800, 0.6f, false);   // vrlo gusto
     ok &= check(800, 3.0f, false);   // rijetko
     ok &= check(800, 1.2f, true);    // agenti van granica
+    ok &= check_parallel_build();
     std::puts(ok ? "SVI TESTOVI PROSLI" : "TESTOVI PAO");
     return ok ? 0 : 1;
 }

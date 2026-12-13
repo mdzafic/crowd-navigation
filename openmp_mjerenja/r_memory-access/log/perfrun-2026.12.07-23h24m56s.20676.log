@@ -1,0 +1,113 @@
+75 [20396] INFO perfrun.launcher <> - Launcher main begin
+78 [20396] INFO perfrun.launcher <> - MessageCatalogInit finished
+78 [20396] INFO perfrun.launcher <> - Launcher instance created
+78 [20396] INFO perfrun.launcher <> - argc = 7; cmdline = C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\amplxe-runss.exe --ui-output-format xml --ui-output-fd 940 --option-file C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\config\runsa.options 
+93 [20396] INFO perfrun.launcher <> - New signal handler callback was added
+117 [20396] INFO perfrun.perfcollector <> - SEP tool path: C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\sep.exe
+126 [20396] INFO perfrun.launcher <> - create msngr2::ICliToolContext
+126 [20396] INFO perfrun.launcher <> - create file finder object
+126 [20396] INFO perfrun.launcher <> - create a result directory: pattern = C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access pid = 4294967295
+129 [20396] INFO perfrun.launcher <> - create data directory = C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0
+129 [20396] INFO perfrun.launcher <> - Creating the master collection flag
+135 [20396] INFO perfrun.launcher <> - Done creating the master collection flag
+135 [20020] INFO perfrun.launcher <> - plugin [remoteplug] was disabled because it doesn't support the given collection type.
+136 [20020] INFO perfrun.sdk <> - Allocating TMU :C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0\systemcollector-20676-DESKTOP-VV6F2P1.sc
+136 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+138 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+138 [20020] INFO perfrun.launcher <> - plugin [gpu] was disabled because it doesn't support the given collection type.
+138 [20020] INFO perfrun.launcher <> - plugin [etw.kernel] was disabled because it doesn't support the given collection type.
+138 [20020] INFO perfrun.launcher <> - plugin [etw.dx] was disabled because it doesn't support the given collection type.
+138 [20020] INFO perfrun.launcher <> - plugin [etw.wsa] was disabled because it doesn't support the given collection type.
+138 [20020] INFO perfrun.mrte <> - system-wide mode is 0
+138 [20020] INFO perfrun.mrte <> - Getting  mrte profiling environment ...
+153 [20020] INFO perfrun.mrte <> - INTEL_MRTE_DATA_DIR=C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0
+153 [20020] INFO perfrun.mrte <> - INTEL_MRTE_HOST_NAME=DESKTOP-VV6F2P1
+153 [20020] INFO perfrun.mrte <> - JAVA_TOOL_OPTIONS=-agentlib:amplxe_samplingmrte_javaprof_1.0
+153 [20020] INFO perfrun.mrte <> - PATH=C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\runtime;C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\runtime;C:\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Users\Korisnik\AppData\Local\bin\NASM;c:\Program Files (x86)\Dev-Cpp\MinGW64\bin;C:\Program Files\dotnet\;C:\Program Files\Git\cmd;C:\Program Files\Microsoft SQL Server\150\Tools\Binn\;C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\;C:\Program Files\nodejs\;C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Amazon\AWSCLIV2\;C:\ProgramData\chocolatey\bin;C:\Program Files\WSL\;C:\Program Files (x86)\Windows Kits\10\Windows Performance Toolkit\;C:\Users\Korisnik\AppData\Local\Microsoft\WindowsApps;C:\Users\Korisnik\AppData\Local\GitHubDesktop\bin;C:\Users\Korisnik\AppData\Local\Programs\Microsoft VS Code\bin;C:\Users\Korisnik\AppData\Roaming\npm;C:\Users\Korisnik\AppData\Local\Python\bin;C:\Users\Korisnik\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim;C:\msys64\ucrt64\bin;C:\Users\Korisnik\.dotnet\tools
+153 [20020] INFO perfrun.mrte <> - COR_ENABLE_PROFILING=1
+154 [20020] INFO perfrun.mrte <> - COR_PROFILER={AA5E4821-E3B1-479c-B7FF-5AD047D22CED}
+154 [20020] INFO perfrun.mrte <> - COR_PROFILER_PATH=C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64/amplxe_samplingmrte_clrprof_1.0.dll
+154 [20020] INFO perfrun.mrte <> - COMPLUS_ProfAPI_ProfilerCompatibilitySetting=EnableV2Profiler
+154 [20020] INFO perfrun.mrte <> - CORECLR_ENABLE_PROFILING=1
+154 [20020] INFO perfrun.mrte <> - CORECLR_PROFILER={AA5E4821-E3B1-479c-B7FF-5AD047D22CED}
+154 [20020] INFO perfrun.mrte <> - CORECLR_PROFILER_PATH=C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64/amplxe_samplingmrte_clrprof_1.0.dll
+154 [20020] INFO perfrun.mrte <> - INTEL_MRTE_PROFILER_MODE=mixed
+154 [20020] INFO perfrun.mrte <> - Data directory: C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0
+154 [20020] INFO perfrun.mrte <> - Mrte plugin is initialized
+154 [20020] INFO perfrun.launcher <> - plugin [emon] was disabled because it doesn't support the given collection type.
+154 [20020] INFO perfrun.launcher <> - plugin [cuscol] was disabled because it doesn't support the given collection type.
+154 [20020] INFO perfrun.launcher <> - plugin [stdsrc] was disabled because it doesn't support the given collection type.
+155 [20020] INFO perfrun.sdk <> - runCmd: "C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\sep.exe" -dry-run -ec CPU_CLK_UNHALTED.THREAD:sa=3187000,CPU_CLK_UNHALTED.REF_TSC:sample:sa=3187000,INST_RETIRED.ANY:sample:sa=3187000,CPU_CLK_UNHALTED.DISTRIBUTED:sa=3187000,MEM_INST_RETIRED.ALL_LOADS:sa=100003,MEM_INST_RETIRED.ALL_STORES:sa=100003,MEM_TRANS_RETIRED.LOAD_LATENCY_GT_4:sa=10003,MEM_UOPS_RETIRED.ALL_LOADS:sa=100003,MEM_UOPS_RETIRED.ALL_STORES:sa=100003,MEM_UOPS_RETIRED.LOAD_LATENCY_GT_4:sa=50003,MEM_LOAD_UOPS_RETIRED.DRAM_HIT:sa=100003,CPU_CLK_UNHALTED.THREAD_P,CYCLE_ACTIVITY.CYCLES_MEM_ANY,DTLB_LOAD_MISSES.STLB_HIT:cmask=1,DTLB_LOAD_MISSES.WALK_ACTIVE,DTLB_LOAD_MISSES.WALK_COMPLETED_1G,DTLB_LOAD_MISSES.WALK_COMPLETED_2M_4M,DTLB_LOAD_MISSES.WALK_COMPLETED_4K,DTLB_STORE_MISSES.STLB_HIT:cmask=1,DTLB_STORE_MISSES.WALK_ACTIVE,DTLB_STORE_MISSES.WALK_COMPLETED_1G,DTLB_STORE_MISSES.WALK_COMPLETED_2M_4M,DTLB_STORE_MISSES.WALK_COMPLETED_4K,EXE_ACTIVITY.BOUND_ON_LOADS,EXE_ACTIVITY.BOUND_ON_STORES,FRONTEND_RETIRED.LATENCY_GE_4,IDQ_BUBBLES.CORE,INT_MISC.UOP_DROPPING,L1D_PEND_MISS.FB_FULL,L1D_PEND_MISS.L2_STALLS,L1D_PEND_MISS.PENDING,L2_RQSTS.ALL_RFO,L2_RQSTS.RFO_HIT,LD_BLOCKS.NO_SR,LD_BLOCKS.STORE_FORWARD,MEMORY_ACTIVITY.CYCLES_L1D_MISS,MEMORY_ACTIVITY.STALLS_L1D_MISS,MEMORY_ACTIVITY.STALLS_L2_MISS,MEMORY_ACTIVITY.STALLS_L3_MISS,MEM_INST_RETIRED.LOCK_LOADS,MEM_INST_RETIRED.SPLIT_LOADS,MEM_INST_RETIRED.SPLIT_STORES,MEM_INST_RETIRED.STLB_MISS_LOADS,MEM_INST_RETIRED.STLB_MISS_STORES,MEM_LOAD_COMPLETED.L1_MISS_ANY,MEM_LOAD_L3_HIT_RETIRED.XSNP_FWD,MEM_LOAD_L3_HIT_RETIRED.XSNP_MISS,MEM_LOAD_L3_HIT_RETIRED.XSNP_NO_FWD,MEM_LOAD_RETIRED.FB_HIT,MEM_LOAD_RETIRED.L1_HIT,MEM_LOAD_RETIRED.L1_MISS,MEM_LOAD_RETIRED.L2_HIT,MEM_LOAD_RETIRED.L3_HIT,MEM_LOAD_RETIRED.L3_MISS,MEM_STORE_RETIRED.L2_HIT,OFFCORE_REQUESTS_OUTSTANDING.ALL_DATA_RD:cmask=4,OFFCORE_REQUESTS_OUTSTANDING.CYCLES_WITH_DATA_RD,OFFCORE_REQUESTS_OUTSTANDING.CYCLES_WITH_DEMAND_RFO,TOPDOWN.BACKEND_BOUND_SLOTS,TOPDOWN.MEMORY_BOUND_SLOTS,TOPDOWN.SLOTS,UOPS_RETIRED.SLOTS,XQ.FULL_CYCLES,LD_HEAD.L1_BOUND_AT_RET,LD_HEAD.WCB_FULL,MEM_BOUND_STALLS.LOAD,MEM_BOUND_STALLS.LOAD_DRAM_HIT,MEM_BOUND_STALLS.LOAD_L2_HIT,MEM_BOUND_STALLS.LOAD_LLC_HIT,MEM_SCHEDULER_BLOCK.ALL,MEM_SCHEDULER_BLOCK.ST_BUF,SERIALIZATION.C01_MS_SCB,SERIALIZATION.NON_C01_MS_SCB,TOPDOWN_BE_BOUND.ALL,TOPDOWN_BE_BOUND.ALLOC_RESTRICTIONS,TOPDOWN_BE_BOUND.MEM_SCHEDULER,TOPDOWN_BE_BOUND.SERIALIZATION,TOPDOWN_FE_BOUND.ALL,TOPDOWN_RETIRING.ALL,OCR.DEMAND_DATA_RD.L3_HIT.SNOOP_HITM,OCR.DEMAND_DATA_RD.L3_HIT.SNOOP_HIT_WITH_FWD,OCR.DEMAND_RFO.L3_HIT.SNOOP_HITM,OCR.STREAMING_WR.ANY_RESPONSE,TOPDOWN.SLOTS_P,UNC_M_CAS_COUNT_RD,UNC_M_CAS_COUNT_WR -experimental
+158 [20020] INFO perfrun.sdk <> - runCmd started PID 10612
+353 [20020] INFO perfrun.launcher <> - plugin [vtsspp] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [perf] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [aoclprofile] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.tpss <> - initialize tpss controller
+353 [20020] INFO perfrun.launcher <> - plugin [tpss] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [power] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [l0_metrics] was disabled because it doesn't support the given collection type.
+353 [20020] INFO perfrun.launcher <> - plugin [stall_reasons] was disabled because it doesn't support the given collection type.
+353 [20396] INFO perfrun.launcher <> - set environment variable: PATH = C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\runtime;C:\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Users\Korisnik\AppData\Local\bin\NASM;c:\Program Files (x86)\Dev-Cpp\MinGW64\bin;C:\Program Files\dotnet\;C:\Program Files\Git\cmd;C:\Program Files\Microsoft SQL Server\150\Tools\Binn\;C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\;C:\Program Files\nodejs\;C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Amazon\AWSCLIV2\;C:\ProgramData\chocolatey\bin;C:\Program Files\WSL\;C:\Program Files (x86)\Windows Kits\10\Windows Performance Toolkit\;C:\Users\Korisnik\AppData\Local\Microsoft\WindowsApps;C:\Users\Korisnik\AppData\Local\GitHubDesktop\bin;C:\Users\Korisnik\AppData\Local\Programs\Microsoft VS Code\bin;C:\Users\Korisnik\AppData\Roaming\npm;C:\Users\Korisnik\AppData\Local\Python\bin;C:\Users\Korisnik\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim;C:\msys64\ucrt64\bin;C:\Users\Korisnik\.dotnet\tools
+353 [20396] INFO perfrun.launcher <> - set environment variable: INTEL_LIBITTNOTIFY64 = C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\runtime\ittnotify_collector.dll
+353 [20396] INFO perfrun.launcher <> - set environment variable: INTEL_ITTNOTIFY_GROUPS = 
+353 [20396] INFO perfrun.launcher <> - set environment variable: INTEL_JIT_PROFILER64 = C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\runtime\ittnotify_collector.dll
+353 [20396] INFO perfrun.launcher <> - set environment variable: CCL_ITT_LEVEL = 1
+353 [20396] INFO perfrun.launcher <> - set environment variable: ENABLE_JITPROFILING = 1
+353 [20396] INFO perfrun.launcher <> - set environment variable: CL_CONFIG_USE_VTUNE = True
+353 [20396] INFO perfrun.launcher <> - set environment variable: KMP_FORKJOIN_FRAMES = 0
+354 [20396] INFO perfrun.launcher <> - set environment variable: KMP_FORKJOIN_FRAMES_MODE = 0
+354 [20396] INFO perfrun.launcher <> - set environment variable: INTEL_MRTE_DATA_DIR = C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0
+354 [20396] INFO perfrun.launcher <> - set environment variable: INTEL_MRTE_HOST_NAME = DESKTOP-VV6F2P1
+354 [20396] INFO perfrun.launcher <> - set environment variable: JAVA_TOOL_OPTIONS = -agentlib:amplxe_samplingmrte_javaprof_1.0
+354 [20396] INFO perfrun.launcher <> - set environment variable: PATH = C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\runtime;C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\runtime;C:\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;C:\msys64\ucrt64\bin;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Users\Korisnik\AppData\Local\bin\NASM;c:\Program Files (x86)\Dev-Cpp\MinGW64\bin;C:\Program Files\dotnet\;C:\Program Files\Git\cmd;C:\Program Files\Microsoft SQL Server\150\Tools\Binn\;C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\;C:\Program Files\nodejs\;C:\Program Files\Docker\Docker\resources\bin;C:\Program Files\Amazon\AWSCLIV2\;C:\ProgramData\chocolatey\bin;C:\Program Files\WSL\;C:\Program Files (x86)\Windows Kits\10\Windows Performance Toolkit\;C:\Users\Korisnik\AppData\Local\Microsoft\WindowsApps;C:\Users\Korisnik\AppData\Local\GitHubDesktop\bin;C:\Users\Korisnik\AppData\Local\Programs\Microsoft VS Code\bin;C:\Users\Korisnik\AppData\Roaming\npm;C:\Users\Korisnik\AppData\Local\Python\bin;C:\Users\Korisnik\AppData\Local\Programs\Microsoft VS Code\bin\copilot-shim;C:\msys64\ucrt64\bin;C:\Users\Korisnik\.dotnet\tools
+354 [20396] INFO perfrun.launcher <> - set environment variable: COR_ENABLE_PROFILING = 1
+354 [20396] INFO perfrun.launcher <> - set environment variable: COR_PROFILER = {AA5E4821-E3B1-479c-B7FF-5AD047D22CED}
+354 [20396] INFO perfrun.launcher <> - set environment variable: COR_PROFILER_PATH = C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64/amplxe_samplingmrte_clrprof_1.0.dll
+354 [20396] INFO perfrun.launcher <> - set environment variable: COMPLUS_ProfAPI_ProfilerCompatibilitySetting = EnableV2Profiler
+354 [20396] INFO perfrun.launcher <> - set environment variable: CORECLR_ENABLE_PROFILING = 1
+354 [20396] INFO perfrun.launcher <> - set environment variable: CORECLR_PROFILER = {AA5E4821-E3B1-479c-B7FF-5AD047D22CED}
+354 [20396] INFO perfrun.launcher <> - set environment variable: CORECLR_PROFILER_PATH = C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64/amplxe_samplingmrte_clrprof_1.0.dll
+354 [20396] INFO perfrun.launcher <> - set environment variable: INTEL_MRTE_PROFILER_MODE = mixed
+354 [20396] INFO perfrun.launcher <> - RpcServer: run RPC server to handle requests
+360 [20396] INFO perfrun.sdk <> - IProcessUtil: the given executable '.\build-gcc-omp\crowd_bench.exe' is valid.
+361 [20396] INFO perfrun.launcher <> - Launcher: command line to start before modification = .\build-gcc-omp\crowd_bench.exe 1 --n 20000 --threads 16 --schedule guided,16 --measure-steps 3000
+361 [20396] INFO perfrun.launcher <> - Launcher: command line to start after modification = .\build-gcc-omp\crowd_bench.exe 1 --n 20000 --threads 16 --schedule guided,16 --measure-steps 3000
+361 [20396] INFO perfrun.launcher <> - ProcessCreator object was created
+363 [20396] INFO perfrun.launcher <> - Launcher: the process was started in suspend mode
+363 [20020] INFO perfrun.launcher <> - Messenger::say: Peak bandwidth measurement started.
+5088 [20020] INFO perfrun.launcher <> - Messenger::say: Peak bandwidth measurement finished.
+5090 [20020] INFO perfrun.itt <> - start itt controller for pid #20660
+5093 [20020] INFO perfrun.sdk <> - runCmd: "C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\sep.exe" -start -experimental -uem timer=10 -em factor=5 -p-state trigger=CPU_CLK_UNHALTED.REF_TSC -out C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0\sep4e34.20261207T232501.069157 -ec INST_RETIRED.ANY:sample:sa=3187000,CPU_CLK_UNHALTED.THREAD:sa=3187000,CPU_CLK_UNHALTED.REF_TSC:sample:sa=3187000,MEM_INST_RETIRED.ALL_LOADS:sa=100003,MEM_INST_RETIRED.ALL_STORES:sa=100003,DTLB_LOAD_MISSES.STLB_HIT:cmask=1,DTLB_LOAD_MISSES.WALK_ACTIVE,MEM_TRANS_RETIRED.LOAD_LATENCY_GT_4:sa=10003,CPU_CLK_UNHALTED.DISTRIBUTED:sa=3187000,CPU_CLK_UNHALTED.THREAD_P,CYCLE_ACTIVITY.CYCLES_MEM_ANY,DTLB_LOAD_MISSES.WALK_COMPLETED_1G,DTLB_LOAD_MISSES.WALK_COMPLETED_2M_4M,DTLB_LOAD_MISSES.WALK_COMPLETED_4K,DTLB_STORE_MISSES.STLB_HIT:cmask=1,EXE_ACTIVITY.BOUND_ON_LOADS,EXE_ACTIVITY.BOUND_ON_STORES,FRONTEND_RETIRED.LATENCY_GE_4,IDQ_BUBBLES.CORE,DTLB_STORE_MISSES.WALK_ACTIVE,DTLB_STORE_MISSES.WALK_COMPLETED_1G,DTLB_STORE_MISSES.WALK_COMPLETED_2M_4M,DTLB_STORE_MISSES.WALK_COMPLETED_4K,INT_MISC.UOP_DROPPING,TOPDOWN.BACKEND_BOUND_SLOTS,TOPDOWN.MEMORY_BOUND_SLOTS,UOPS_RETIRED.SLOTS,L1D_PEND_MISS.FB_FULL,L1D_PEND_MISS.L2_STALLS,L1D_PEND_MISS.PENDING,L2_RQSTS.ALL_RFO,TOPDOWN.SLOTS_P,L2_RQSTS.RFO_HIT,LD_BLOCKS.NO_SR,LD_BLOCKS.STORE_FORWARD,MEMORY_ACTIVITY.CYCLES_L1D_MISS,MEMORY_ACTIVITY.STALLS_L1D_MISS,MEMORY_ACTIVITY.STALLS_L2_MISS,MEMORY_ACTIVITY.STALLS_L3_MISS,MEM_INST_RETIRED.LOCK_LOADS,MEM_INST_RETIRED.SPLIT_LOADS,MEM_INST_RETIRED.SPLIT_STORES,MEM_INST_RETIRED.STLB_MISS_LOADS,MEM_INST_RETIRED.STLB_MISS_STORES,MEM_LOAD_COMPLETED.L1_MISS_ANY,MEM_LOAD_L3_HIT_RETIRED.XSNP_FWD,MEM_LOAD_L3_HIT_RETIRED.XSNP_MISS,MEM_LOAD_L3_HIT_RETIRED.XSNP_NO_FWD,MEM_LOAD_RETIRED.FB_HIT,MEM_LOAD_RETIRED.L1_HIT,MEM_LOAD_RETIRED.L1_MISS,MEM_LOAD_RETIRED.L2_HIT,MEM_LOAD_RETIRED.L3_HIT,MEM_LOAD_RETIRED.L3_MISS,MEM_STORE_RETIRED.L2_HIT,OFFCORE_REQUESTS_OUTSTANDING.ALL_DATA_RD:cmask=4,OFFCORE_REQUESTS_OUTSTANDING.CYCLES_WITH_DATA_RD,OFFCORE_REQUESTS_OUTSTANDING.CYCLES_WITH_DEMAND_RFO,XQ.FULL_CYCLES,OCR.DEMAND_DATA_RD.L3_HIT.SNOOP_HITM,OCR.DEMAND_DATA_RD.L3_HIT.SNOOP_HIT_WITH_FWD,OCR.DEMAND_RFO.L3_HIT.SNOOP_HITM,OCR.STREAMING_WR.ANY_RESPONSE,MEM_UOPS_RETIRED.ALL_LOADS:sa=100003,MEM_UOPS_RETIRED.ALL_STORES:sa=100003,MEM_LOAD_UOPS_RETIRED.DRAM_HIT:sa=100003,LD_HEAD.L1_BOUND_AT_RET,LD_HEAD.WCB_FULL,MEM_BOUND_STALLS.LOAD,MEM_BOUND_STALLS.LOAD_DRAM_HIT,MEM_BOUND_STALLS.LOAD_L2_HIT,MEM_BOUND_STALLS.LOAD_LLC_HIT,MEM_SCHEDULER_BLOCK.ALL,MEM_SCHEDULER_BLOCK.ST_BUF,SERIALIZATION.C01_MS_SCB,SERIALIZATION.NON_C01_MS_SCB,TOPDOWN_BE_BOUND.ALL,TOPDOWN_BE_BOUND.ALLOC_RESTRICTIONS,TOPDOWN_BE_BOUND.MEM_SCHEDULER,TOPDOWN_BE_BOUND.SERIALIZATION,TOPDOWN_FE_BOUND.ALL,TOPDOWN_RETIRING.ALL,UNC_M_CAS_COUNT_RD,UNC_M_CAS_COUNT_WR, -d 0 -uem factor=10
+5101 [20020] INFO perfrun.sdk <> - runCmd started PID 13980
+5602 [20396] INFO perfrun.launcher <> - Launcher: all plugins were started
+5603 [20396] INFO perfrun.launcher <> - DirectoryMonitor object was created
+5603 [20396] INFO perfrun.launcher <> - DirectoryMonitor: a callback was added
+5603 [20396] INFO perfrun.launcher <> - DirectoryMonitor was started with pingTime = 1000
+5603 [20396] INFO perfrun.launcher <> - DeadlineTimer is going to be constructed
+5604 [20396] INFO perfrun.launcher <> - DeadlineTimer: a callback was added
+5615 [20396] INFO perfrun.launcher <> - Launcher: resume the profiled application and  wait its termination or stop command
+13309 [20396] INFO perfrun.launcher <> - Launcher: the profiled application was terminated  with exit code = 0
+13313 [20020] INFO perfrun.itt <> - detach itt controller
+13313 [20020] INFO perfrun.itt <> - detach itt controller done
+13313 [20020] INFO perfrun.sdk <> - runCmd: "C:\Program Files (x86)\Intel\oneAPI\vtune\2026.6\bin64\sep.exe" -stop
+13338 [20020] INFO perfrun.sdk <> - runCmd started PID 12432
+18247 [20020] INFO perfrun.sepdk <> - Sampling successfully stopped.
+
+18247 [20020] INFO perfrun.sepdk <> - Waiting for main SEP process (13980) to finish...
+18248 [20020] INFO perfrun.sepdk <> - Main SEP process finished
+18248 [20020] INFO perfrun.sdk <> - De-allocating TMU: C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0\systemcollector-20676-DESKTOP-VV6F2P1.sc
+18263 [20020] INFO perfrun.system <> - closed the system trace file: C:\Users\Korisnik\Desktop\crowd-navigation\r_memory-access\data.0\systemcollector-20676-DESKTOP-VV6F2P1.sc
+18263 [20396] INFO perfrun.launcher <> - Launcher: all plugins were stopped.
+18263 [20396] INFO perfrun.launcher <> - DeadlineTimer is going to be destroyed
+18263 [20396] INFO perfrun.launcher <> - DeadlineTimer was destroyed
+18263 [20396] INFO perfrun.launcher <> - DirectoryMonitor object was destroyed
+18263 [20396] WARN perfrun.launcher <> - Stop command is ignored because it is received when collection is already stopped, at file: vcs\perfrun1\launcher\src\command_handler.cpp:226
+18264 [20396] INFO perfrun.launcher <> - Application exit code: 0
+18264 [20396] INFO perfrun.launcher <> - Exit code: 0

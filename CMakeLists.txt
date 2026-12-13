@@ -12,6 +12,7 @@ endif()
 
 option(CROWD_NATIVE "Koristi -march=native" ON)
 option(CROWD_OPENMP "Linkaj OpenMP (za kasnije faze)" ON)
+option(CROWD_REQUIRE_OPENMP "Zahtijevaj OpenMP podrsku" OFF)
 
 add_library(crowd STATIC
   src/scenario.cpp
@@ -28,8 +29,13 @@ target_compile_options(crowd PUBLIC $<$<CONFIG:Release>:-O3>)
 if(CROWD_NATIVE)
   target_compile_options(crowd PUBLIC -march=native)
 endif()
+# EXP-014/015: `#pragma omp simd` radi i u buildu bez OpenMP niti.
+target_compile_options(crowd PUBLIC -fopenmp-simd)
 
-if(CROWD_OPENMP)
+if(CROWD_REQUIRE_OPENMP)
+  find_package(OpenMP REQUIRED COMPONENTS CXX)
+  target_link_libraries(crowd PUBLIC OpenMP::OpenMP_CXX)
+elseif(CROWD_OPENMP)
   find_package(OpenMP COMPONENTS CXX)
   if(OpenMP_CXX_FOUND)
     target_link_libraries(crowd PUBLIC OpenMP::OpenMP_CXX)
@@ -38,6 +44,11 @@ endif()
 
 add_executable(crowd_bench src/main.cpp)
 target_link_libraries(crowd_bench PRIVATE crowd)
+target_compile_definitions(crowd_bench PRIVATE
+  CROWD_COMPILER_ID="${CMAKE_CXX_COMPILER_ID}"
+  CROWD_COMPILER_VERSION="${CMAKE_CXX_COMPILER_VERSION}"
+  CROWD_BUILD_TYPE="$<CONFIG>"
+)
 
 enable_testing()
 
