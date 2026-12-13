@@ -103,17 +103,35 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
     float y = r.y + 16.f - scroll;
     const float x = r.x + pad;
     DrawText("Mape", static_cast<int>(x), static_cast<int>(y), 20, RAYWHITE);
-    y += 34.f;
+    y += 30.f;
+    // dimenzije jednom za sve: male (i velike) mape su iste velicine
+    int sw = 0, shh = 0, bw_ = 0, bh = 0;
+    for (const MapGroup& g : cat.groups)
+    {
+        if (sw == 0 && !g.small.path.empty()) { sw = g.small.w; shh = g.small.h; }
+        if (bw_ == 0 && !g.big.path.empty()) { bw_ = g.big.w; bh = g.big.h; }
+    }
+    if (sw > 0)
+    {
+        DrawText(TextFormat("mala:    %d x %d m", sw, shh), static_cast<int>(x), static_cast<int>(y), 16, c_dim);
+        y += 20.f;
+    }
+    if (bw_ > 0)
+    {
+        DrawText(TextFormat("velika:  %d x %d m", bw_, bh), static_cast<int>(x), static_cast<int>(y), 16, c_dim);
+        y += 20.f;
+    }
+    y += 12.f;
     for (const MapGroup& g : cat.groups)
     {
         DrawText(g.label.c_str(), static_cast<int>(x), static_cast<int>(y), 18, c_text);
         y += 24.f;
         if (!g.small.path.empty() &&
-            button({x, y, bw, 34.f}, TextFormat("mala %dx%d", g.small.w, g.small.h), c_small,
+            button({x, y, bw, 34.f}, "mala", c_small,
                    g.small.path == current))
             pick = {MapPick::Kind::TxtMap, g.small.path};
         if (!g.big.path.empty() &&
-            button({x + bw + pad, y, bw, 34.f}, TextFormat("velika %dx%d", g.big.w, g.big.h), c_big,
+            button({x + bw + pad, y, bw, 34.f}, "velika", c_big,
                    g.big.path == current))
             pick = {MapPick::Kind::TxtMap, g.big.path};
         y += 46.f;

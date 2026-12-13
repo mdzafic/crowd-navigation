@@ -1001,6 +1001,7 @@ static int run_maps_loop(MapsState& ms, MapPick cur)
 
 int main(int argc, char** argv)
 {
+    constexpr std::size_t DEFAULT_N = 10;   // broj agenata na pocetku (mijenja se poljem N)
 #ifdef _OPENMP
     // Sim::step koristi schedule(runtime); bez OMP_SCHEDULE libgomp bi uzeo
     // dynamic,1 (sporo), pa je podrazumijevano dynamic,64 kao u crowd_bench (EXP-008).
@@ -1013,7 +1014,7 @@ int main(int argc, char** argv)
     const std::vector<std::string> args(argv, argv + argc);
     const char* usage = "Upotreba: crowd_viz [--sim <fajl.txt> [N] | --draw [N] | --map <fajl.txt>]\n";
     auto agents = [&](std::size_t k) -> std::size_t {   // N iz argumenta k (0 = neispravno)
-        return k < args.size() ? std::strtoull(args[k].c_str(), nullptr, 10) : 200;
+        return k < args.size() ? std::strtoull(args[k].c_str(), nullptr, 10) : DEFAULT_N;
     };
 
     MapsState ms;
@@ -1022,15 +1023,15 @@ int main(int argc, char** argv)
     ms.drawing.height = EDITOR_DEFAULT_H;
     ms.drawing.cell = 1.f;
     MapPick start;            // pocetna mapa za run_maps_loop
-    start.n = 200;
+    start.n = DEFAULT_N;
     bool view_only = false;   // --map
     Map view_map;
 
     if (args.size() == 1)
     {
         const std::string def = ms.cat.default_map();
-        start = def.empty() ? MapPick{MapPick::Kind::Drawing, "", 200}
-                            : MapPick{MapPick::Kind::TxtMap, def, 200};
+        start = def.empty() ? MapPick{MapPick::Kind::Drawing, "", DEFAULT_N}
+                            : MapPick{MapPick::Kind::TxtMap, def, DEFAULT_N};
     }
     else if (args[1] == "--draw" && args.size() <= 3)
     {
