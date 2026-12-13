@@ -150,13 +150,12 @@ Skripta pokreće `build\crowd_bench.exe` i rezultate sprema u `results\bench.csv
  
 ### Vizualizacija i crtanje mape
 
-Najlakše je pokrenuti program bez argumenata (na Windowsu `.\build\crowd_viz.exe`). Otvara se početni meni sa svim mapama iz `maps/`: svaka mapa ima malu (`ime_mini.txt`) i veliku (`ime.txt`) verziju, ispod su nacrtane `.poly` mape, a tu su i dugmad **Nacrtaj novu mapu** i **Bez mape: antipodalni disk**. Broj agenata se upisuje gore desno. U simulaciji i editoru dugme **Mape** (ili `TAB`) vraća u meni, bez gašenja programa. Nova mapa ubačena u `maps/` sama se pojavi u meniju.
+Najlakše je pokrenuti program bez argumenata (na Windowsu `.\build\crowd_viz.exe`). Odmah se učitava velika mapa Pravougaonik (700 x 400 m, 200 agenata). Desni panel s mapama otvara se tipkom `TAB` ili dugmetom **Mape** u gornjoj traci (kao lijevi panel tipkom `E`): svaka mapa ima malu (`ime_mini.txt`, 200 x 100) i veliku (`ime.txt`, 700 x 400) verziju, ispod su nacrtane `.poly` mape i dugme **Nacrtaj novu mapu**. Klik na mapu je učitava u istom prozoru, s brojem agenata iz polja N u lijevom panelu. Trenutna mapa je uokvirena žutom bojom. Nova mapa ubačena u `maps/` sama se pojavi u panelu.
 
 Pojedinačni načini rada mogu se pokrenuti i direktno:
 
 ```bash
-./build/crowd_viz                          # početni meni (izbor mape)
-./build/crowd_viz 500                      # antipodalni disk, 500 agenata
+./build/crowd_viz                          # veliki Pravougaonik, mape u desnom panelu (TAB)
 ./build/crowd_viz --sim maps/labirint.txt 200
 ./build/crowd_viz --sim maps/moja.poly 150    # .poly mapa: simulacija, a "Uredi mapu" otvara editor
 ./build/crowd_viz --draw                   # nova mapa 700 x 400 m (kao velike mape), snima se u maps/nacrtana.poly

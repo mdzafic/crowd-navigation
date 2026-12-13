@@ -90,7 +90,7 @@ if(CROWD_VIZ)
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(raylib)
 
-  add_executable(crowd_viz src/viz_main.cpp src/viz_editor.cpp src/viz_menu.cpp)
+  add_executable(crowd_viz src/viz_main.cpp src/viz_editor.cpp src/viz_maps.cpp)
   target_link_libraries(crowd_viz PRIVATE crowd raylib)
 endif()
 
