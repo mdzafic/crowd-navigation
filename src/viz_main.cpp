@@ -341,8 +341,7 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     //   CILJ   x [  ] - [  ]
     //          y [  ] - [  ]
     //   [ Generisi ]
-    // kod nacrtane mape na vrhu panela je dugme "Uredi mapu", ostatak se pomjera nadolje
-    const int PX = 14, PY = HUD_TOP + 16 + (cfg.drawn ? 54 : 0), BW = 78, BH = 30, ROW = 36;
+    const int PX = 14, PY = HUD_TOP + 16, BW = 78, BH = 30, ROW = 36;
     const int FS = 18;                                   // font polja i oznaka
     const int COL0 = PX + 20, COL1 = COL0 + BW + 20;     // x pozicije lijevog i desnog polja
     auto box_rect = [&](int i) -> Rectangle {
@@ -363,11 +362,12 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     bool panning = false;
 
     ViewerExit exit_to = ViewerExit::Quit;
-    // dugme "Uredi mapu" (samo za mape iz editora / .poly): na vrhu bocnog
-    // panela, a kad je panel sakriven (E) u gornjem lijevom uglu prikaza mape
+    // dugme "Uredi mapu" (samo za mape iz editora / .poly): u gornjoj traci,
+    // desno od teksta sa statistikom. edit_btn_x samo raste (racuna se iz
+    // sirine teksta pri crtanju), pa dugme ne skace kad se brojevi mijenjaju.
+    float edit_btn_x = 0.f;
     auto edit_btn = [&]() -> Rectangle {
-        if (show_panel) return {static_cast<float>(PX), HUD_TOP + 12.f, SB - 2.f * PX, 40.f};
-        return {10.f, HUD_TOP + 10.f, 200.f, 40.f};
+        return {edit_btn_x, 10.f, 190.f, 38.f};
     };
     while (!WindowShouldClose())
     {
@@ -701,12 +701,15 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
             const char* min_txt = std::isfinite(min_d) ? TextFormat("%.2f", min_d)
                                 : a.size() < 2 ? "-" : TextFormat("> %.1f", stat_range);
             DrawRectangle(0, 0, sw, 58, bar_bg);
-            DrawText(TextFormat("t = %.1f s     korak %lld     brzina x%d",
-                                steps_done * p.dt, steps_done, steps_per_frame),
-                     10, 8, 20, RAYWHITE);
-            DrawText(TextFormat("N=%zu    na cilju %zu/%zu    preklapanja %zu    min udalj. %s    %d FPS",
-                                a.size(), reached, a.size(), overlaps, min_txt, GetFPS()),
-                     10, 33, 18, Color{180, 180, 190, 255});
+            const char* line1 = TextFormat("t = %.1f s     korak %lld     brzina x%d",
+                                           steps_done * p.dt, steps_done, steps_per_frame);
+            const int line1_w = MeasureText(line1, 20);
+            DrawText(line1, 10, 8, 20, RAYWHITE);
+            const char* line2 = TextFormat("N=%zu    na cilju %zu/%zu    preklapanja %zu    min udalj. %s    %d FPS",
+                                           a.size(), reached, a.size(), overlaps, min_txt, GetFPS());
+            const int line2_w = MeasureText(line2, 18);
+            DrawText(line2, 10, 33, 18, Color{180, 180, 190, 255});
+            edit_btn_x = std::max(edit_btn_x, 10.f + std::max(line1_w, line2_w) + 40.f);
             if (finish_step >= 0)
             {
                 const char* dtxt = TextFormat("SVI NA CILJU za %.1f s", finish_step * p.dt);
