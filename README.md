@@ -150,7 +150,7 @@ Skripta pokreće `build\crowd_bench.exe` i rezultate sprema u `results\bench.csv
  
 ### Vizualizacija i crtanje mape
 
-Najlakše je pokrenuti program bez argumenata (na Windowsu `.\build\crowd_viz.exe`). Odmah se učitava velika mapa Pravougaonik (700 x 400 m, 10 agenata). Desni panel s mapama otvara se tipkom `TAB` ili dugmetom **Mape** u gornjoj traci (kao lijevi panel tipkom `E`): svaka mapa ima malu (`ime_mini.txt`, 200 x 100) i veliku (`ime.txt`, 700 x 400) verziju (dimenzije su napisane jednom, na vrhu panela), a ispod je dugme **Nacrtaj mapu**. Klik na mapu je učitava u istom prozoru, s brojem agenata iz polja N u lijevom panelu. Trenutna mapa je uokvirena žutom bojom. Nova mapa ubačena u `maps/` sama se pojavi u panelu.
+Najlakše je pokrenuti program bez argumenata (na Windowsu `.\build\crowd_viz.exe`). Odmah se učitava velika mapa Pravougaonik (700 x 400 m, 10 agenata). Desni panel s mapama otvara se i zatvara tipkom `TAB` (kao lijevi panel tipkom `E`): svaka mapa ima malu (`ime_mini.txt`, 200 x 100) i veliku (`ime.txt`, 700 x 400) verziju (dimenzije su napisane jednom, na vrhu panela), a ispod je dugme **Nacrtaj mapu**. Klik na mapu je učitava u istom prozoru, s brojem agenata iz polja N u lijevom panelu. Trenutna mapa je uokvirena žutom bojom. Nova mapa ubačena u `maps/` sama se pojavi u panelu.
 
 Pojedinačni načini rada mogu se pokrenuti i direktno:
 

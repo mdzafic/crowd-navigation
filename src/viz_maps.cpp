@@ -87,11 +87,11 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
              static_cast<int>(r.y + r.height), Color{60, 60, 75, 255});
 
     MapPick pick;
-    const float pad = 12.f, gap = 8.f, bw = (r.width - 2.f * pad - gap) / 2.f;
+    const float pad = 14.f, gap = 8.f, bw = (r.width - 2.f * pad - gap) / 2.f;
     BeginScissorMode(static_cast<int>(r.x), static_cast<int>(r.y),
                      static_cast<int>(r.width), static_cast<int>(r.height));
 
-    auto button = [&](Rectangle b, const char* text, Color base, bool cur, int fs = 16) {
+    auto button = [&](Rectangle b, const char* text, Color base, bool cur, int fs = 18) {
         const bool hov = inside && CheckCollisionPointRec(mouse, b);
         DrawRectangleRec(b, hov ? ColorBrightness(base, 0.25f) : base);
         DrawRectangleLinesEx(b, cur ? 2.f : 1.f, cur ? c_cur : Color{110, 120, 150, 255});
@@ -103,7 +103,7 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
     float y = r.y + 16.f - scroll;
     const float x = r.x + pad;
     DrawText("Mape", static_cast<int>(x), static_cast<int>(y), 20, RAYWHITE);
-    y += 30.f;
+    y += 34.f;
     // dimenzije jednom za sve: male (i velike) mape su iste velicine
     int sw = 0, shh = 0, bw_ = 0, bh = 0;
     for (const MapGroup& g : cat.groups)
@@ -113,13 +113,13 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
     }
     if (sw > 0)
     {
-        DrawText(TextFormat("mala:    %d x %d m", sw, shh), static_cast<int>(x), static_cast<int>(y), 16, c_dim);
-        y += 20.f;
+        DrawText(TextFormat("mala:   %d x %d m", sw, shh), static_cast<int>(x), static_cast<int>(y), 18, c_dim);
+        y += 24.f;
     }
     if (bw_ > 0)
     {
-        DrawText(TextFormat("velika:  %d x %d m", bw_, bh), static_cast<int>(x), static_cast<int>(y), 16, c_dim);
-        y += 20.f;
+        DrawText(TextFormat("velika: %d x %d m", bw_, bh), static_cast<int>(x), static_cast<int>(y), 18, c_dim);
+        y += 24.f;
     }
     y += 12.f;
     for (const MapGroup& g : cat.groups)
@@ -127,25 +127,25 @@ MapPick draw_map_panel(const MapCatalog& cat, Rectangle r, const std::string& cu
         DrawText(g.label.c_str(), static_cast<int>(x), static_cast<int>(y), 18, c_text);
         y += 24.f;
         if (!g.small.path.empty() &&
-            button({x, y, bw, 26.f}, "mala", c_small,
+            button({x, y, bw, 30.f}, "mala", c_small,
                    g.small.path == current))
             pick = {MapPick::Kind::TxtMap, g.small.path};
         if (!g.big.path.empty() &&
-            button({x + bw + gap, y, bw, 26.f}, "velika", c_big,
+            button({x + bw + gap, y, bw, 30.f}, "velika", c_big,
                    g.big.path == current))
             pick = {MapPick::Kind::TxtMap, g.big.path};
-        y += 36.f;
+        y += 40.f;
     }
 
     y += 8.f;
     DrawLine(static_cast<int>(x), static_cast<int>(y), static_cast<int>(r.x + r.width - pad),
              static_cast<int>(y), Color{50, 50, 62, 255});
     y += 12.f;
-    if (button({x, y, r.width - 2.f * pad, 30.f}, "Nacrtaj mapu", Color{40, 110, 80, 255},
-               current.empty(), 16))
+    if (button({x, y, r.width - 2.f * pad, 38.f}, "Nacrtaj mapu", Color{40, 110, 80, 255},
+               current.empty(), 20))
         pick = {MapPick::Kind::Drawing, ""};
-    y += 42.f;
-    DrawText("TAB = zatvori panel", static_cast<int>(x), static_cast<int>(y), 14, c_dim);
+    y += 50.f;
+    DrawText("TAB = zatvori panel", static_cast<int>(x), static_cast<int>(y), 16, c_dim);
     y += 24.f;
     EndScissorMode();
 

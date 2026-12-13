@@ -364,13 +364,9 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
     // dugme "Uredi mapu" (samo za nacrtanu mapu): u gornjoj traci,
     // desno od teksta sa statistikom. edit_btn_x samo raste (racuna se iz
     // sirine teksta pri crtanju), pa dugme ne skace kad se brojevi mijenjaju.
-    // Ispred njega je dugme "Mape (TAB)" koje otvara desni panel za izbor mape.
     float edit_btn_x = 0.f;
-    auto maps_btn = [&]() -> Rectangle {
-        return {edit_btn_x, 10.f, 150.f, 38.f};
-    };
     auto edit_btn = [&]() -> Rectangle {
-        return {edit_btn_x + (cfg.maps ? 160.f : 0.f), 10.f, 190.f, 38.f};
+        return {edit_btn_x, 10.f, 190.f, 38.f};
     };
     bool switch_map = false;   // korisnik je izabrao mapu u desnom panelu
     while (!WindowShouldClose())
@@ -433,8 +429,7 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
 
         // ---- ulaz ----
         if (!typing) {
-        if (cfg.maps && (IsKeyPressed(KEY_TAB) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-                         CheckCollisionPointRec(GetMousePosition(), maps_btn()))))
+        if (cfg.maps && IsKeyPressed(KEY_TAB))
         {
             show_maps = !show_maps;
             refit_or_recenter(cam_user, cam);   // mapa zauzme oslobodjeni prostor
@@ -901,9 +896,6 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
                     switch_map = true;
                 }
             }
-            if (cfg.maps)
-                top_button(maps_btn(), "Mape (TAB)",
-                           show_maps ? Color{70, 72, 92, 255} : Color{40, 42, 56, 255}, Color{60, 64, 84, 255});
             if (cfg.drawn)
                 top_button(edit_btn(), "Uredi mapu (M)", Color{50, 80, 160, 255}, Color{70, 110, 200, 255});
             draw_key_bar(key_items);
