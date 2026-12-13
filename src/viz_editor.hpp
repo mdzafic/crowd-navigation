@@ -11,4 +11,8 @@ enum class EditorResult
     Simulate    // korisnik je pokrenuo simulaciju; pm je ispravan za rasterize
 };
 
+// Velicina praznog prostora za crtanje [m] = velicina velikih mapa u maps/.
+// Koristi se za novu mapu, prazan fajl i posle "obrisi sve" (N).
+constexpr float EDITOR_DEFAULT_W = 700.f, EDITOR_DEFAULT_H = 400.f;
+
 EditorResult run_map_editor(crowd::PolyMap& pm, const std::string& save_path);

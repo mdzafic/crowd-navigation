@@ -82,7 +82,12 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
     }
 
     constexpr int HUD_TOP = 62;
-    const float W = pm.width, H = pm.height;
+    if (pm.shapes.empty())   // prazna mapa -> uvijek veliki prostor
+    {
+        pm.width = EDITOR_DEFAULT_W;
+        pm.height = EDITOR_DEFAULT_H;
+    }
+    float W = pm.width, H = pm.height;
 
     int kind = static_cast<int>(PolyKind::Space);
     std::vector<Vec2> cur;                 // poligon koji se upravo crta
@@ -274,6 +279,9 @@ EditorResult run_map_editor(PolyMap& pm, const std::string& save_path)
             if (GetTime() - clear_armed < 2.0)
             {
                 pm.shapes.clear(); cur.clear(); dirty = true;
+                W = pm.width = EDITOR_DEFAULT_W;   // nova mapa = veliki prostor
+                H = pm.height = EDITOR_DEFAULT_H;
+                cam = fit_camera(); cam_user = false;
                 clear_armed = -100.0;
                 say("Sve obrisano");
             }

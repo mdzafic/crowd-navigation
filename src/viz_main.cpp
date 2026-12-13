@@ -940,7 +940,7 @@ int main(int argc, char** argv)
         }
         else
         {
-            pm.width = 700.f; pm.height = 400.f; pm.cell = 1.f;   // kao velike mape u maps/
+            pm.width = EDITOR_DEFAULT_W; pm.height = EDITOR_DEFAULT_H; pm.cell = 1.f;
         }
         if (nums.size() >= 2) { pm.width = nums[0]; pm.height = nums[1]; }
         cfg.n = nums.size() == 3 ? static_cast<std::size_t>(nums[2]) : 200;
