@@ -12,3 +12,4 @@ openmp_mjerenja/r_memory-access/sqlite-db/
 openmp_mjerenja/r_uarch-exploration/sqlite-db/
 build-gcc-omp/
 build-gcc-serial/
+build-*/

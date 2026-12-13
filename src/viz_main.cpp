@@ -12,9 +12,12 @@
 #include "map.hpp"
 #include "metrics.hpp"
 #include "raylib.h"
+#include "rlgl.h"
 #include "sim.hpp"
 #include "scenario.hpp"
 #include "navfield.hpp"
+#include "viz_editor.hpp"
+#include "viz_maps.hpp"
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -26,18 +29,6 @@ static Color color_for_goal(float x, float y, float gx, float gy)
     float ang = std::atan2(gy - y, gx - x);
     float hue = (ang + 3.14159265f) * (180.f / 3.14159265f);
     return ColorFromHSV(hue, 0.75f, 0.95f);
-}
-
-static Scenario make_head_on(const Params& p, float y_offset)
-{
-    Scenario sc = make_antipodal_disk(2, p);
-    sc.agents.x[0] = -5.f; sc.agents.y[0] = 0.f;
-    sc.agents.gx[0] = 5.f; sc.agents.gy[0] = 0.f;
-    sc.agents.x[1] = 5.f;  sc.agents.y[1] = y_offset;
-    sc.agents.gx[1] = -5.f; sc.agents.gy[1] = y_offset;
-    sc.agents.vx[0] = p.v_max;  sc.agents.vy[0] = 0.f;
-    sc.agents.vx[1] = -p.v_max; sc.agents.vy[1] = 0.f;
-    return sc;
 }
 
 // Ikona prozora (naslovna traka + taskbar), crta se u kodu da ne treba fajl:
@@ -74,64 +65,71 @@ static void set_app_icon()
     UnloadImage(img);
 }
 
-int main(int argc, char** argv)
+// ime mape bez putanje i ekstenzije, npr. "maps/raskrsnica.txt" -> "raskrsnica"
+static std::string map_name(std::string name)
 {
-#ifdef _OPENMP
-    // Sim::step koristi schedule(runtime); bez OMP_SCHEDULE libgomp bi uzeo
-    // dynamic,1 (sporo), pa je podrazumijevano dynamic,64 kao u crowd_bench (EXP-008).
-    if (!std::getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 64);
-#endif
+    const std::size_t slash = name.find_last_of("/\\");
+    if (slash != std::string::npos) name = name.substr(slash + 1);
+    const std::size_t dot = name.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) name = name.substr(0, dot);
+    return name;
+}
+
+// jedan frame s porukom (dok se priprema simulacija, prije prvog pravog frame-a)
+static void draw_loading(const char* text)
+{
+    BeginDrawing();
+    ClearBackground({18, 18, 24, 255});
+    const int w = MeasureText(text, 24);
+    DrawText(text, GetScreenWidth() / 2 - w / 2, GetScreenHeight() / 2 - 12, 24,
+             Color{120, 170, 255, 255});
+    EndDrawing();
+}
+
+struct ViewerCfg
+{
+    const Map* map = nullptr;   // nullptr = scenarij bez mape
+    bool map_mode = false;      // --map: samo prikaz mape
+    bool drawn = false;         // nacrtana mapa: M = nazad u editor
+    std::size_t n = 500;
+    std::string title;
+
+    // desni panel za izbor mape (TAB / dugme "Mape"); maps == nullptr -> nema panela
+    const MapCatalog* maps = nullptr;
+    std::string map_path;       // trenutna mapa (istaknuta u panelu)
+    bool* show_maps = nullptr;  // da li je panel otvoren; cuva se pri promjeni mape
+    MapPick* pick = nullptr;    // izlaz za ViewerExit::SwitchMap
+};
+
+enum class ViewerExit { Quit, Editor, SwitchMap };
+
+static ViewerExit run_viewer(const ViewerCfg& cfg)
+{
     Params p;
 
-    // --map <fajl>        : samo prikaz mape (korak 1)
-    // --sim <fajl> [N]    : simulacija na mapi (korak 2)
-    Map map;
-    bool map_mode = false, map_sim = false;
-    if (argc > 2 && (std::string(argv[1]) == "--map" || std::string(argv[1]) == "--sim"))
-    {
-        std::string err;
-        if (!Map::load(argv[2], map, err))
-        {
-            std::fprintf(stderr, "Greska pri ucitavanju mape: %s\n", err.c_str());
-            return 1;
-        }
-        map_mode = std::string(argv[1]) == "--map";
-        map_sim = !map_mode;
-    }
+    static const Map no_map;
+    const Map& map = cfg.map ? *cfg.map : no_map;
+    const bool map_mode = cfg.map && cfg.map_mode;
+    const bool map_sim = cfg.map && !cfg.map_mode;
     const bool show_map = map_mode || map_sim;
+    const std::size_t n = cfg.n;
 
-    const bool head_on = (!show_map && argc > 1 && std::string(argv[1]) == "headon");
-    const std::size_t n = map_mode ? 1
-        : map_sim ? ((argc > 3) ? std::strtoull(argv[3], nullptr, 10) : 30)
-        : head_on ? 2
-        : (argc > 1) ? std::strtoull(argv[1], nullptr, 10) : 500;
+    SetWindowTitle(cfg.title.c_str());
+    draw_loading("Priprema simulacije...");
 
     // u map modu je Sim samo placeholder (1 agent), ne crta se i ne pokrece
     Scenario sc = map_sim ? make_map_scenario(map, n, p)
-        : head_on ? make_head_on(p, 0.0f)
         : make_antipodal_disk(n, p);
     const Map* mp = map_sim ? &map : nullptr;
     Sim sim(sc.agents, sc.world, p, mp);
 
-    // prozor promjenjive velicine, odmah maksimiziran; F11 = fullscreen bez okvira
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
-    std::string title = "Simulacija navigacije gomile";
-    if (show_map)
-    {
-        // ime mape bez putanje i ekstenzije, npr. "maps/raskrsnica.txt" -> "raskrsnica"
-        std::string name = argv[2];
-        const std::size_t slash = name.find_last_of("/\\");
-        if (slash != std::string::npos) name = name.substr(slash + 1);
-        const std::size_t dot = name.find_last_of('.');
-        if (dot != std::string::npos && dot > 0) name = name.substr(0, dot);
-        title += (map_mode ? " \xE2\x80\x94 mapa: " : " \xE2\x80\x94 ") + name;
-    }
-    else if (head_on) title += " \xE2\x80\x94 sudar 2 agenta";
-    else title += " \xE2\x80\x94 antipodalni disk";
-    InitWindow(1280, 800, title.c_str());
-    set_app_icon();
-    MaximizeWindow();
-    SetTargetFPS(60);
+    // mapa sa tacnim zidovima (iz poligona): crta se tacan oblik, ne celije
+    rlDisableBackfaceCulling();
+    std::vector<Vec2> free_tris, obst_tris;
+    for (const auto& poly : map.free_polys)
+        for (const Vec2& v : triangulate(poly)) free_tris.push_back(v);
+    for (const auto& poly : map.obstacle_polys)
+        for (const Vec2& v : triangulate(poly)) obst_tris.push_back(v);
 
     float min_x = sc.world.min_x, max_x = sc.world.max_x;
     float min_y = sc.world.min_y, max_y = sc.world.max_y;
@@ -145,13 +143,18 @@ int main(int argc, char** argv)
     bool show_panel = !map_mode;
     constexpr int SB = 230;          // sirina bocne trake [px]
     constexpr int HUD_TOP = 58, HUD_BOTTOM = 30;
+    // TAB: desni panel za izbor mape
+    constexpr int RB = SB;           // sirina desnog panela [px] = lijeve trake
+    bool show_maps = cfg.maps && cfg.show_maps && *cfg.show_maps;
+    float maps_scroll = 0.f;
 
-    // dio prozora u kojem se vidi mapa (bez bocne trake i HUD traka)
+    // dio prozora u kojem se vidi mapa (bez bocnih traka i HUD traka)
     auto view_rect = [&]() -> Rectangle {
         const float left = show_panel ? static_cast<float>(SB) : 0.f;
+        const float right = show_maps ? static_cast<float>(RB) : 0.f;
         const float top = map_mode ? 36.f : static_cast<float>(HUD_TOP);
         return {left, top,
-                std::max(1.f, GetScreenWidth() - left),
+                std::max(1.f, GetScreenWidth() - left - right),
                 std::max(1.f, GetScreenHeight() - top - HUD_BOTTOM)};
     };
 
@@ -347,14 +350,24 @@ int main(int argc, char** argv)
     const Rectangle gen_btn = {PX * 1.f, PY + 296.f, SB - 2.f * PX, 38.f};
     const Rectangle reset_btn = {PX * 1.f, PY + 342.f, SB - 2.f * PX, 30.f};
     auto over_panel = [&]() {
-        return show_panel && GetMousePosition().x < SB && GetMousePosition().y > HUD_TOP;
+        const Vector2 m = GetMousePosition();
+        if (m.y <= HUD_TOP) return false;
+        return (show_panel && m.x < SB) || (show_maps && m.x > GetScreenWidth() - RB);
     };
 
     // desni klik + povuci = start oblast, SHIFT + desni klik + povuci = ciljna oblast
     bool sel_active = false, sel_goal = false;
     Vector2 sel_a{}, sel_b{};
-    bool panning = false;
 
+    ViewerExit exit_to = ViewerExit::Quit;
+    // dugme "Uredi mapu" (samo za nacrtanu mapu): u gornjoj traci,
+    // desno od teksta sa statistikom. edit_btn_x samo raste (racuna se iz
+    // sirine teksta pri crtanju), pa dugme ne skace kad se brojevi mijenjaju.
+    float edit_btn_x = 0.f;
+    auto edit_btn = [&]() -> Rectangle {
+        return {edit_btn_x, 10.f, 190.f, 38.f};
+    };
+    bool switch_map = false;   // korisnik je izabrao mapu u desnom panelu
     while (!WindowShouldClose())
     {
         if (job && job->done.load(std::memory_order_acquire)) finish_job();
@@ -415,6 +428,17 @@ int main(int argc, char** argv)
 
         // ---- ulaz ----
         if (!typing) {
+        if (cfg.maps && IsKeyPressed(KEY_TAB))
+        {
+            show_maps = !show_maps;
+            refit_or_recenter(cam_user, cam);   // mapa zauzme oslobodjeni prostor
+        }
+        if (cfg.drawn && (IsKeyPressed(KEY_M) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+                          CheckCollisionPointRec(GetMousePosition(), edit_btn()))))
+        {
+            exit_to = ViewerExit::Editor;
+            break;
+        }
         if (IsKeyPressed(KEY_ENTER) && show_panel) regenerate();
         if (IsKeyPressed(KEY_E) && !map_mode)
         {
@@ -437,16 +461,6 @@ int main(int argc, char** argv)
         if (IsWindowResized())
             refit_or_recenter(cam_user, cam);
 
-        // pan samo ako klik nije poceo na panelu
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) panning = !over_panel();
-        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) panning = false;
-        if (panning)
-        {
-            Vector2 d = GetMouseDelta();
-            cam.target.x -= d.x / cam.zoom;
-            cam.target.y -= d.y / cam.zoom;
-            if (d.x != 0.f || d.y != 0.f) cam_user = true;
-        }
         float wheel = GetMouseWheelMove();
         if (wheel != 0.f && !over_panel())
         {
@@ -483,9 +497,20 @@ int main(int argc, char** argv)
         ClearBackground({18, 18, 24, 255});
         BeginMode2D(cam);
 
+        if (show_map && map.exact)
+        {
+            const Color free_c = {45, 47, 58, 255}, wall_c = {20, 20, 26, 255};
+            DrawRectangleV({0.f, 0.f}, {map.widthWorld(), map.heightWorld()}, wall_c);
+            for (std::size_t k = 0; k + 2 < free_tris.size(); k += 3)
+                DrawTriangle({free_tris[k].x, free_tris[k].y}, {free_tris[k + 1].x, free_tris[k + 1].y},
+                             {free_tris[k + 2].x, free_tris[k + 2].y}, free_c);
+            for (std::size_t k = 0; k + 2 < obst_tris.size(); k += 3)
+                DrawTriangle({obst_tris[k].x, obst_tris[k].y}, {obst_tris[k + 1].x, obst_tris[k + 1].y},
+                             {obst_tris[k + 2].x, obst_tris[k + 2].y}, wall_c);
+        }
         if (show_map)
         {
-            for (int cy = 0; cy < map.h; ++cy)
+            for (int cy = 0; !map.exact && cy < map.h; ++cy)
                 for (int cx = 0; cx < map.w; ++cx)
                 {
                     const std::size_t i = static_cast<std::size_t>(cy) * map.w + cx;
@@ -641,11 +666,11 @@ int main(int argc, char** argv)
                      10, 8, 20, RAYWHITE);
             draw_key_bar({{"L", "konture zidova", show_segments ? 1 : 0},
                           {"HOME", "kamera", -1}, {"F11", "fullscreen", -1},
-                          {"tocak", "zoom", -1}, {"LMB", "pan", -1}});
+                          {"tocak", "zoom", -1}});
         }
         else
         {
-            const std::vector<KeyItem> key_items = {
+            std::vector<KeyItem> key_items = {
                 {"SPACE", "pauza", -1}, {"RIGHT", "korak", -1},
                 {"UP/DOWN", "brzina", -1},
                 {"G", "linije", show_goals ? 1 : 0},
@@ -656,8 +681,9 @@ int main(int argc, char** argv)
                 {"R", "reset", -1}, {"E", "raspored", show_panel ? 1 : 0},
                 {"RMB", "start obl.", -1}, {"SHIFT+RMB", "cilj obl.", -1},
                 {"HOME", "kamera", -1},
-                {"F11", "fullscreen", -1}, {"tocak", "zoom", -1},
-                {"LMB", "pan", -1}};
+                {"F11", "fullscreen", -1}, {"tocak", "zoom", -1}};
+            if (cfg.drawn) key_items.insert(key_items.begin(), KeyItem{"M", "uredi mapu", -1});
+            if (cfg.maps) key_items.insert(key_items.begin(), KeyItem{"TAB", "mape", show_maps ? 1 : 0});
             const int key_bar_h = key_bar_height(key_items);
             const std::size_t reached = goalReachedCount(a, 0.25f);
             // preklapanja i min udaljenost preko mreze (O(N)); brute force O(N^2)
@@ -669,12 +695,15 @@ int main(int argc, char** argv)
             const char* min_txt = std::isfinite(min_d) ? TextFormat("%.2f", min_d)
                                 : a.size() < 2 ? "-" : TextFormat("> %.1f", stat_range);
             DrawRectangle(0, 0, sw, 58, bar_bg);
-            DrawText(TextFormat("t = %.1f s     korak %lld     brzina x%d",
-                                steps_done * p.dt, steps_done, steps_per_frame),
-                     10, 8, 20, RAYWHITE);
-            DrawText(TextFormat("N=%zu    na cilju %zu/%zu    preklapanja %zu    min udalj. %s    %d FPS",
-                                a.size(), reached, a.size(), overlaps, min_txt, GetFPS()),
-                     10, 33, 18, Color{180, 180, 190, 255});
+            const char* line1 = TextFormat("t = %.1f s     korak %lld     brzina x%d",
+                                           steps_done * p.dt, steps_done, steps_per_frame);
+            const int line1_w = MeasureText(line1, 20);
+            DrawText(line1, 10, 8, 20, RAYWHITE);
+            const char* line2 = TextFormat("N=%zu    na cilju %zu/%zu    preklapanja %zu    min udalj. %s    %d FPS",
+                                           a.size(), reached, a.size(), overlaps, min_txt, GetFPS());
+            const int line2_w = MeasureText(line2, 18);
+            DrawText(line2, 10, 33, 18, Color{180, 180, 190, 255});
+            edit_btn_x = std::max(edit_btn_x, 10.f + std::max(line1_w, line2_w) + 40.f);
             if (finish_step >= 0)
             {
                 const char* dtxt = TextFormat("SVI NA CILJU za %.1f s", finish_step * p.dt);
@@ -834,11 +863,201 @@ int main(int argc, char** argv)
                 }
             }
 
+            auto top_button = [&](Rectangle r, const char* t, Color base, Color hover) {
+                const bool h = CheckCollisionPointRec(GetMousePosition(), r);
+                DrawRectangleRec(r, h ? hover : base);
+                DrawRectangleLinesEx(r, 1.f, Color{120, 130, 160, 255});
+                DrawText(t, static_cast<int>(r.x + (r.width - MeasureText(t, 20)) / 2),
+                         static_cast<int>(r.y + (r.height - 20) / 2), 20, RAYWHITE);
+            };
+            // ---- desni panel: izbor mape ----
+            if (cfg.maps && show_maps)
+            {
+                const Rectangle rr = {static_cast<float>(sw - RB), static_cast<float>(HUD_TOP),
+                                      static_cast<float>(RB), static_cast<float>(sh - HUD_TOP - key_bar_h)};
+                MapPick pk = draw_map_panel(*cfg.maps, rr, cfg.map_path, maps_scroll);
+                if (pk.kind != MapPick::Kind::None && cfg.pick)
+                {
+                    float nf = 0.f;   // broj agenata iz lijevog panela, ako je ispravan
+                    pk.n = (read_box(0, nf) && nf >= 1.f) ? static_cast<std::size_t>(nf) : cfg.n;
+                    *cfg.pick = pk;
+                    switch_map = true;
+                }
+            }
+            if (cfg.drawn)
+                top_button(edit_btn(), "Uredi mapu (M)", Color{50, 80, 160, 255}, Color{70, 110, 200, 255});
             draw_key_bar(key_items);
         }
         EndDrawing();
+        if (switch_map) { exit_to = ViewerExit::SwitchMap; break; }
     }
-    if (job) job->th.join();   // ne gasi program dok pozadinski thread koristi mapu
+    if (job) job->th.join();   // ne izlazi dok pozadinski thread koristi mapu
+    if (cfg.show_maps) *cfg.show_maps = show_maps;
+    return exit_to;
+}
+
+// Zajednicko stanje izbora mape: katalog maps/, stanje desnog panela, izbor
+// i nacrtana mapa (cuva se samo u memoriji, dok je program otvoren).
+struct MapsState
+{
+    MapCatalog cat;
+    bool show_maps = true;    // desni panel otvoren na pocetku (kao lijevi)
+    MapPick next;    // mapa izabrana u panelu (popunjava run_viewer)
+    PolyMap drawing; // zadnja nacrtana mapa ("Nacrtaj mapu" nastavlja od nje)
+};
+
+static void attach_maps(ViewerCfg& cfg, MapsState& ms, const std::string& path)
+{
+    cfg.maps = &ms.cat;
+    cfg.map_path = path;
+    cfg.show_maps = &ms.show_maps;
+    cfg.pick = &ms.next;
+}
+
+enum class Flow { Quit, SwitchMap };
+
+// Crtanje mape: editor <-> simulacija, dok korisnik ne zatvori prozor (Quit)
+// ili u desnom panelu izabere drugu mapu (SwitchMap -> ms.next).
+static Flow run_drawing_session(std::size_t n, MapsState& ms)
+{
+    PolyMap& pm = ms.drawing;
+    Map map;
+    ViewerCfg cfg;
+    cfg.n = n;
+    cfg.drawn = true;
+    cfg.title = "Simulacija navigacije gomile \xE2\x80\x94 nacrtana mapa";
+    attach_maps(cfg, ms, "");   // prazna putanja = nacrtana mapa (istaknuta u panelu)
+    for (;;)
+    {
+        if (run_map_editor(pm) == EditorResult::Quit) return Flow::Quit;
+        std::string err;
+        if (!rasterize(pm, map, err)) continue;   // editor pusta samo ispravnu mapu
+        cfg.map = &map;
+        const ViewerExit e = run_viewer(cfg);
+        if (e == ViewerExit::Quit) return Flow::Quit;
+        if (e == ViewerExit::SwitchMap) return Flow::SwitchMap;
+    }
+}
+
+// Simulacija sa desnim panelom za izbor mape: izabrana mapa se ucitava u
+// istom prozoru, dok korisnik ne zatvori prozor.
+static int run_maps_loop(MapsState& ms, MapPick cur)
+{
+    const std::string title0 = "Simulacija navigacije gomile";
+    MapPick last_ok;   // zadnja mapa koja se uspjesno ucitala (povratak ako nova ne valja)
+    for (;;)
+    {
+        ms.next = MapPick{};
+        Flow f = Flow::Quit;
+        if (cur.kind == MapPick::Kind::None) return 0;
+        if (cur.kind == MapPick::Kind::Drawing)
+            f = run_drawing_session(cur.n, ms);
+        else
+        {
+            Map map;
+            std::string err;
+            draw_loading("Ucitavanje mape...");
+            if (!Map::load(cur.path, map, err))
+            {
+                std::fprintf(stderr, "Greska pri ucitavanju mape: %s\n", err.c_str());
+                if (last_ok.kind == MapPick::Kind::None) return 1;
+                cur = last_ok;   // ostani na prethodnoj mapi
+                continue;
+            }
+            ViewerCfg cfg;
+            cfg.map = &map;
+            cfg.n = cur.n;
+            cfg.title = title0 + " \xE2\x80\x94 " + map_name(cur.path);
+            attach_maps(cfg, ms, cur.path);
+            last_ok = cur;
+            f = run_viewer(cfg) == ViewerExit::SwitchMap ? Flow::SwitchMap : Flow::Quit;
+        }
+        if (f == Flow::Quit) return 0;
+        ms.cat.scan(ms.cat.dir);   // nova mapa ubacena u maps/ -> pojavi se u panelu
+        if (ms.next.n == 0) ms.next.n = cur.n;
+        cur = ms.next;
+    }
+}
+
+int main(int argc, char** argv)
+{
+    constexpr std::size_t DEFAULT_N = 10;   // broj agenata na pocetku (mijenja se poljem N)
+#ifdef _OPENMP
+    // Sim::step koristi schedule(runtime); bez OMP_SCHEDULE libgomp bi uzeo
+    // dynamic,1 (sporo), pa je podrazumijevano dynamic,64 kao u crowd_bench (EXP-008).
+    if (!std::getenv("OMP_SCHEDULE")) omp_set_schedule(omp_sched_dynamic, 64);
+#endif
+    // (bez argumenata)   : veliki Pravougaonik, ostale mape u desnom panelu (TAB)
+    // --sim <fajl> [N]   : simulacija na mapi iz maps/ (.txt)
+    // --draw [N]         : crtanje mape poligonima (ne snima se), F5 = simulacija
+    // --map <fajl>       : samo prikaz mape (.txt)
+    const std::vector<std::string> args(argv, argv + argc);
+    const char* usage = "Upotreba: crowd_viz [--sim <fajl.txt> [N] | --draw [N] | --map <fajl.txt>]\n";
+    auto agents = [&](std::size_t k) -> std::size_t {   // N iz argumenta k (0 = neispravno)
+        return k < args.size() ? std::strtoull(args[k].c_str(), nullptr, 10) : DEFAULT_N;
+    };
+
+    MapsState ms;
+    ms.cat.scan("maps");
+    ms.drawing.width = EDITOR_DEFAULT_W;
+    ms.drawing.height = EDITOR_DEFAULT_H;
+    ms.drawing.cell = 1.f;
+    MapPick start;            // pocetna mapa za run_maps_loop
+    start.n = DEFAULT_N;
+    bool view_only = false;   // --map
+    Map view_map;
+
+    if (args.size() == 1)
+    {
+        const std::string def = ms.cat.default_map();
+        start = def.empty() ? MapPick{MapPick::Kind::Drawing, "", DEFAULT_N}
+                            : MapPick{MapPick::Kind::TxtMap, def, DEFAULT_N};
+    }
+    else if (args[1] == "--draw" && args.size() <= 3)
+    {
+        start = {MapPick::Kind::Drawing, "", agents(2)};
+        if (start.n == 0) { std::fputs(usage, stderr); return 1; }
+    }
+    else if (args.size() > 2 && args.size() <= 4 && args[1] == "--sim" && !args[2].ends_with(".poly"))
+    {
+        start = {MapPick::Kind::TxtMap, args[2], agents(3)};
+        if (start.n == 0) { std::fputs(usage, stderr); return 1; }
+    }
+    else if (args.size() == 3 && args[1] == "--map" && !args[2].ends_with(".poly"))
+    {
+        std::string err;
+        if (!Map::load(args[2], view_map, err))
+        {
+            std::fprintf(stderr, "Greska pri ucitavanju mape: %s\n", err.c_str());
+            return 1;
+        }
+        view_only = true;
+    }
+    else
+    {
+        std::fputs(usage, stderr);
+        return 1;
+    }
+
+    // prozor promjenjive velicine, odmah maksimiziran; F11 = fullscreen bez okvira
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
+    InitWindow(1280, 800, "Simulacija navigacije gomile");
+    set_app_icon();
+    MaximizeWindow();
+    SetTargetFPS(60);
+
+    int rc = 0;
+    if (view_only)
+    {
+        ViewerCfg cfg;
+        cfg.map = &view_map;
+        cfg.map_mode = true;
+        cfg.n = 1;
+        cfg.title = std::string("Simulacija navigacije gomile \xE2\x80\x94 mapa: ") + map_name(args[2]);
+        run_viewer(cfg);
+    }
+    else
+        rc = run_maps_loop(ms, start);
     CloseWindow();
-    return 0;
+    return rc;
 }

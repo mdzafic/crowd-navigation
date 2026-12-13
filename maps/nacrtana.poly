@@ -1,0 +1,7 @@
+# crowd-navigation: mapa zadana poligonima (metri, x udesno, y prema dolje)
+size 700 400
+cell 1
+space  18 144  153 10  574 33  634 271  388 233  240 370  30 340
+obstacle  182 61  157 147  191 136
+obstacle  411 99  371 124  428 112
+obstacle  160 265  243 246  245 255  162 273

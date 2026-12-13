@@ -95,7 +95,7 @@ Računanje brzine je izdvojeno u zasebnu funkciju, pa se model može zamijeniti 
 | `include/` | headeri (`agents`, `grid`, `map`, `metrics`, `navfield`, `orca`, `params`, `scenario`, `sim`; `.hpp`) |
 | `src/` | implementacija (`grid`, `map`, `metrics`, `navfield`, `orca`, `main`; `.cpp`) |
 | `tests/` | testovi: mreža, mapa, ORCA, simulacija i validacija |
-| `maps/` | ASCII mape za benchmark po mapi |
+| `maps/` | ASCII mape (`.txt`) i mape zadane poligonima (`.poly`) za benchmark i vizualizaciju |
 | `scripts/` | pomoćne skripte (`run_bench.ps1` pokreće benchmark i dopisuje rezultate u CSV) |
 | `results/` | rezultati mjerenja (`bench.csv`) |
 | `docs/` | literatura, bilješke i slike |
@@ -131,7 +131,7 @@ Benchmark bez mape koristi scenarij antipodalnog diska (broj u argumentu je broj
 ./build/crowd_bench 10
 ```
  
-Benchmark jedne ASCII mape koristi `--map <fajl> [N] [ponavljanja]`:
+Benchmark jedne mape (ASCII `.txt` ili poligonske `.poly`) koristi `--map <fajl> [N] [ponavljanja]`:
  
 ```bash
 ./build/crowd_bench --map maps/labirint.txt
@@ -148,6 +148,38 @@ Bez `N` koriste se četiri veličine proporcionalne mapi: `slobodno/8`, `slobodn
  
 Skripta pokreće `build\crowd_bench.exe` i rezultate sprema u `results\bench.csv` uz zadanu oznaku (`--label`). Za svaku optimizaciju koristi drugu oznaku da se rezultati ne miješaju.
  
+### Vizualizacija i crtanje mape
+
+Najlakše je pokrenuti program bez argumenata (na Windowsu `.\build\crowd_viz.exe`). Odmah se učitava velika mapa Pravougaonik (700 x 400 m, 10 agenata). Desni panel s mapama otvara se i zatvara tipkom `TAB` (kao lijevi panel tipkom `E`): svaka mapa ima malu (`ime_mini.txt`, 200 x 100) i veliku (`ime.txt`, 700 x 400) verziju (dimenzije su napisane jednom, na vrhu panela), a ispod je dugme **Nacrtaj mapu**. Klik na mapu je učitava u istom prozoru, s brojem agenata iz polja N u lijevom panelu. Trenutna mapa je uokvirena žutom bojom. Nova mapa ubačena u `maps/` sama se pojavi u panelu.
+
+Pojedinačni načini rada mogu se pokrenuti i direktno:
+
+```bash
+./build/crowd_viz                          # veliki Pravougaonik, 10 agenata, mape u desnom panelu (TAB)
+./build/crowd_viz --sim maps/labirint.txt 200
+./build/crowd_viz --draw 300               # odmah crtanje mape 700 x 400 m, 300 agenata
+```
+
+Pri crtanju mape (dugme **Nacrtaj mapu** ili `--draw`) oblik prostora se zadaje ručno: klikom se dodaju tačke, svaka nova tačka se spaja linijom sa prethodnom, a `ENTER`, desni klik ili klik na prvu tačku zatvara poligon. Vrsta poligona se bira tipkama:
+
+| Tipka | Poligon | Značenje |
+|---|---|---|
+| `1` | prostor | unutrašnjost je slobodan prostor (samo jedan poligon po mapi) |
+| `2` | prepreka | unutrašnjost je zid (stubovi, pregrade) |
+
+Tačke se poravnavaju na mrežu ćelija. Mapa ima tačno jedan poligon prostora (poslije njega editor sam prelazi na prepreke), a simulacija se ne pokreće ako prepreke podijele prostor na odvojene dijelove, jer agent ne bi mogao stići do cilja u drugom dijelu. `BACKSPACE` poništava zadnju tačku ili poligon, `DEL` briše poligon pod mišem, `N` (dvaput) briše sve, a dugme **Pokreni simulaciju** (ili `SPACE` / `F5`) odmah pokreće simulaciju u istom prozoru. Nacrtana mapa se ne snima u fajl: postoji dok je program otvoren, pa **Nacrtaj mapu** nakon prelaska na drugu mapu nastavlja zadnji crtež. Startovi i ciljevi agenata biraju se u simulaciji, kao i za ostale mape (panel lijevo, `RMB` / `SHIFT+RMB` po mapi). Iz simulacije dugme **Uredi mapu** u gornjoj traci (ili `M`) vraća u editor, pa se mapa može mijenjati i ponovo pokretati bez gašenja programa. Zidovi u simulaciji su tačne nacrtane linije: slobodan prostor je unija poligona prostora bez prepreka, njegove ivice su ORCA zidovi, a provjera sudara sa zidom računa udaljenost od tih linija, pa kosi zid nije stepenast. Mreža ćelija (centar ćelije u slobodnom prostoru = slobodna ćelija) koristi se samo za navigaciona polja (smjer prema cilju) i raspored agenata; tipka `P` u editoru je prikazuje. Postojeće `.txt` mape i dalje imaju zidove iz ćelija i rade kao ranije.
+
+Za benchmark (`crowd_bench --map`) mapa zadana poligonima može se napisati i ručno kao `.poly` fajl (običan tekst):
+
+```text
+size 60 40                     # veličina svijeta [m]
+cell 1                         # veličina ćelije [m]
+space    2 2  58 2  58 14  24 14  16 22  16 38  2 38
+obstacle 20 6  23 6  23 9  20 9
+```
+
+Koordinate su u metrima, `x` raste udesno, a `y` prema dolje; zadnja tačka poligona se automatski spaja s prvom.
+
 ## Mjerenja
  
 Veličine skupova:
