@@ -6,6 +6,10 @@
 
 namespace crowd
 {
+    // 8 susjeda celije: k < 4 ortogonalni, k >= 4 dijagonale.
+    inline constexpr int NB_DX[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+    inline constexpr int NB_DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+
     // Koordinate: x udesno, y PREMA DOLJE (red 0 u fajlu je gore).
     // Æelija (cx, cy) zauzima [cx*cell, (cx+1)*cell] x [cy*cell, (cy+1)*cell].
     //
@@ -32,6 +36,16 @@ namespace crowd
         bool exact = false;
         std::vector<std::vector<Vec2>> free_polys, obstacle_polys;
         bool freeAt(float x, float y) const noexcept;   // tacka u slobodnom prostoru
+
+        // Samo za exact mapu: bit k u cross[celija] = potez od centra celije do
+        // centra susjeda k (smjerovi NB_DX/NB_DY) presijeca tacni zid. Prepreka
+        // tanja od celije (npr. ostar vrh) ne zauzme nijedan centar celije, pa
+        // bi bez ovoga navigacijsko polje vodilo agente kroz nju.
+        std::vector<std::uint8_t> cross;
+        bool crossesWall(int cx, int cy, int k) const noexcept
+        {
+            return exact && ((cross[static_cast<std::size_t>(cy) * w + cx] >> k) & 1u);
+        }
 
         bool isWall(int cx, int cy) const noexcept;     // izvan mape = zid
         bool blocked(float x, float y) const noexcept;  // koordinate -> æelija

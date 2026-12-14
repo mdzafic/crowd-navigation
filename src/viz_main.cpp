@@ -686,12 +686,12 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
             if (cfg.maps) key_items.insert(key_items.begin(), KeyItem{"TAB", "mape", show_maps ? 1 : 0});
             const int key_bar_h = key_bar_height(key_items);
             const std::size_t reached = goalReachedCount(a, 0.25f);
-            // preklapanja i min udaljenost preko mreze (O(N)); brute force O(N^2)
-            // bi za N = 10000 bio ~10^8 parova po frame-u
+            // min udaljenost preko mreze (O(N)); brute force O(N^2) bi za
+            // N = 10000 bio ~10^8 parova po frame-u. Broj preklapanja se ne prikazuje.
             const float stat_range = 4.f * p.radius;
-            std::size_t overlaps = 0;
+            std::size_t overlaps_unused = 0;
             float min_d = 0.f;
-            pairStats(a, p.radius, stat_range, overlaps, min_d);
+            pairStats(a, p.radius, stat_range, overlaps_unused, min_d);
             const char* min_txt = std::isfinite(min_d) ? TextFormat("%.2f", min_d)
                                 : a.size() < 2 ? "-" : TextFormat("> %.1f", stat_range);
             DrawRectangle(0, 0, sw, 58, bar_bg);
@@ -699,8 +699,8 @@ static ViewerExit run_viewer(const ViewerCfg& cfg)
                                            steps_done * p.dt, steps_done, steps_per_frame);
             const int line1_w = MeasureText(line1, 20);
             DrawText(line1, 10, 8, 20, RAYWHITE);
-            const char* line2 = TextFormat("N=%zu    na cilju %zu/%zu    preklapanja %zu    min udalj. %s    %d FPS",
-                                           a.size(), reached, a.size(), overlaps, min_txt, GetFPS());
+            const char* line2 = TextFormat("N=%zu    na cilju %zu/%zu    min udalj. %s    %d FPS",
+                                           a.size(), reached, a.size(), min_txt, GetFPS());
             const int line2_w = MeasureText(line2, 18);
             DrawText(line2, 10, 33, 18, Color{180, 180, 190, 255});
             edit_btn_x = std::max(edit_btn_x, 10.f + std::max(line1_w, line2_w) + 40.f);

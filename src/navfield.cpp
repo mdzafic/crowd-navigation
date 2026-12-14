@@ -22,11 +22,15 @@ namespace crowd
             const int nx = x + DX[k], ny = y + DY[k];
             if (m.isWall(nx, ny)) return false;
             if (k >= 4 && (m.isWall(nx, y) || m.isWall(x, ny))) return false;
+            if (m.crossesWall(x, y, k)) return false;   // tacni zid izmedju centara
             return true;
         }
 
         // Udaljenost (u svjetskim jedinicama) od centra celije do najblize celije zida.
-        std::vector<float> wall_distance(const Map& m)
+        // Kod exact mape se dodatno uzima tacna udaljenost do segmenata zida
+        // (+ pola celije, jer dijkstra oduzima pola celije za "lice" zida), da
+        // i prepreka tanja od celije dobije penalizaciju u okolini `reach`.
+        std::vector<float> wall_distance(const Map& m, float reach)
         {
             const int W = m.w, H = m.h;
             std::vector<int> d(static_cast<std::size_t>(W) * H, -1);
@@ -50,6 +54,29 @@ namespace crowd
             std::vector<float> out(d.size());
             for (std::size_t i = 0; i < d.size(); ++i)
                 out[i] = static_cast<float>(d[i]) * m.cell;
+            if (!m.exact) return out;
+
+            const float c = m.cell;
+            const int pad = static_cast<int>(std::ceil(reach / c)) + 1;
+            for (const Segment& s : m.segments)
+            {
+                const int x0 = std::max(0, static_cast<int>(std::floor(std::fmin(s.a.x, s.b.x) / c)) - pad);
+                const int x1 = std::min(W - 1, static_cast<int>(std::floor(std::fmax(s.a.x, s.b.x) / c)) + pad);
+                const int y0 = std::max(0, static_cast<int>(std::floor(std::fmin(s.a.y, s.b.y) / c)) - pad);
+                const int y1 = std::min(H - 1, static_cast<int>(std::floor(std::fmax(s.a.y, s.b.y) / c)) + pad);
+                const Vec2 e = s.b - s.a;
+                const float L2 = lengthSq(e);
+                for (int cy = y0; cy <= y1; ++cy)
+                    for (int cx = x0; cx <= x1; ++cx)
+                    {
+                        const std::size_t i = static_cast<std::size_t>(cy) * W + cx;
+                        if (m.wall[i]) continue;
+                        const Vec2 p{(cx + 0.5f) * c, (cy + 0.5f) * c};
+                        const float t = L2 > 1e-12f ? std::clamp(dot(p - s.a, e) / L2, 0.f, 1.f) : 0.f;
+                        const float dd = std::sqrt(lengthSq(p - (s.a + e * t))) + 0.5f * c;
+                        if (dd < out[i]) out[i] = dd;
+                    }
+            }
             return out;
         }
 
@@ -123,7 +150,7 @@ namespace crowd
         w_ = m.w; h_ = m.h; cell_ = m.cell;
         const int ncell = w_ * h_;
         const float margin = 3.f * radius;
-        const std::vector<float> wd = wall_distance(m);
+        const std::vector<float> wd = wall_distance(m, margin);
 
         // slobodne celije
         free_idx_.assign(static_cast<std::size_t>(ncell), -1);

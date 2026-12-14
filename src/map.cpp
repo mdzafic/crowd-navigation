@@ -423,6 +423,61 @@ namespace crowd
         return out;
     }
 
+    namespace
+    {
+        // segmenti p0-p1 i q0-q1 se sijeku ili dodiruju
+        bool segmentsTouch(Vec2 p0, Vec2 p1, Vec2 q0, Vec2 q1)
+        {
+            constexpr float eps = 1e-6f;
+            const Vec2 r = p1 - p0, s = q1 - q0;
+            const float d1 = det(r, q0 - p0), d2 = det(r, q1 - p0);
+            const float d3 = det(s, p0 - q0), d4 = det(s, p1 - q0);
+            if ((d1 > eps && d2 > eps) || (d1 < -eps && d2 < -eps)) return false;
+            if ((d3 > eps && d4 > eps) || (d3 < -eps && d4 < -eps)) return false;
+            if (std::fabs(d1) <= eps && std::fabs(d2) <= eps)   // kolinearni
+            {
+                const float L2 = lengthSq(r);
+                if (L2 < 1e-12f) return false;
+                const float t0 = dot(q0 - p0, r) / L2, t1 = dot(q1 - p0, r) / L2;
+                return std::fmax(t0, t1) >= 0.f && std::fmin(t0, t1) <= 1.f;
+            }
+            return true;
+        }
+
+        // Map::cross: za svaki segment zida provjeri poteze iz celija cija su
+        // centri blizu segmenta (potez je dug najvise sqrt(2) celije).
+        void buildCrossMask(Map& m)
+        {
+            m.cross.assign(static_cast<std::size_t>(m.w) * m.h, 0);
+            const float c = m.cell;
+            for (const Segment& s : m.segments)
+            {
+                const int x0 = std::max(0, static_cast<int>(std::floor(std::fmin(s.a.x, s.b.x) / c)) - 1);
+                const int x1 = std::min(m.w - 1, static_cast<int>(std::floor(std::fmax(s.a.x, s.b.x) / c)) + 1);
+                const int y0 = std::max(0, static_cast<int>(std::floor(std::fmin(s.a.y, s.b.y) / c)) - 1);
+                const int y1 = std::min(m.h - 1, static_cast<int>(std::floor(std::fmax(s.a.y, s.b.y) / c)) + 1);
+                const Vec2 e = s.b - s.a;
+                const float L2 = lengthSq(e);
+                for (int cy = y0; cy <= y1; ++cy)
+                    for (int cx = x0; cx <= x1; ++cx)
+                    {
+                        const Vec2 p{(cx + 0.5f) * c, (cy + 0.5f) * c};
+                        const float t = L2 > 1e-12f ? std::clamp(dot(p - s.a, e) / L2, 0.f, 1.f) : 0.f;
+                        if (lengthSq(p - (s.a + e * t)) > 2.1f * c * c) continue;
+                        std::uint8_t& bits = m.cross[static_cast<std::size_t>(cy) * m.w + cx];
+                        for (int k = 0; k < 8; ++k)
+                        {
+                            const int nx = cx + NB_DX[k], ny = cy + NB_DY[k];
+                            if (nx < 0 || ny < 0 || nx >= m.w || ny >= m.h) continue;
+                            const Vec2 q{(nx + 0.5f) * c, (ny + 0.5f) * c};
+                            if (segmentsTouch(p, q, s.a, s.b))
+                                bits = static_cast<std::uint8_t>(bits | (1u << k));
+                        }
+                    }
+            }
+        }
+    }
+
     bool rasterize(const PolyMap& pm, Map& out, std::string& err)
     {
         if (!(pm.width > 0.f && pm.height > 0.f)) { err = "velicina mape mora biti > 0"; return false; }
@@ -487,6 +542,7 @@ namespace crowd
         if (nfree == 0)  { err = "nijedna celija nije slobodna (prostor je premali ili prekriven preprekama)"; return false; }
 
         buildExactSegments(m);
+        buildCrossMask(m);
         out = std::move(m);
         return true;
     }

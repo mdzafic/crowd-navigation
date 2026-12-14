@@ -4,6 +4,7 @@
 #include <string>
 #include "map.hpp"
 #include "metrics.hpp"
+#include "navfield.hpp"
 #include "scenario.hpp"
 #include "sim.hpp"
 
@@ -212,6 +213,36 @@ int main()
         }
         std::printf("kosi zidovi: %zu/%zu na cilju za %d koraka\n", reached, sc.agents.size(), steps);
         CHECK(reached == sc.agents.size());
+    }
+
+    // tanka kosa prepreka (uza od celije prema vrhovima): navigacijsko polje
+    // ne smije voditi kroz nju. Start iznad, cilj ispod tankog dijela; tacka
+    // koja prati polje mora zaobici vrh (35, 3) i nikad ne udje u prepreku.
+    {
+        const Map m = mustRaster(mustParsePoly(
+            "size 40 20\nspace 0 0 40 0 40 20 0 20\nobstacle 5 15  35 3  20 10\n"));
+        const float sx = 28.f, sy = 4.f, gx = 28.f, gy = 10.f;
+        CHECK(!m.blocked(sx, sy) && !m.blocked(gx, gy));
+        NavFields nf;
+        const std::vector<int> t = nf.build(m, {gx}, {gy}, 0.3f);
+        float x = sx, y = sy;
+        bool ok = false;
+        for (int s = 0; s < 4000 && !ok; ++s)
+        {
+            const float dx = gx - x, dy = gy - y, d = std::sqrt(dx * dx + dy * dy);
+            if (d < 0.25f) { ok = true; break; }
+            float ox, oy;
+            if (!nf.steer(t[0], x, y, ox, oy)) { ox = dx / d; oy = dy / d; }
+            const float l = std::fmin(0.25f, d);
+            for (int k = 1; k <= 5; ++k)   // pod-koraci: prepreka je mjestimicno tanja od koraka
+                if (m.blocked(x + ox * l * k / 5.f, y + oy * l * k / 5.f))
+                {
+                    std::printf("tanka prepreka: polje vodi kroz zid kod (%.2f, %.2f)\n", x, y);
+                    std::exit(1);
+                }
+            x += ox * l; y += oy * l;
+        }
+        CHECK(ok);
     }
 
     std::printf("test_polymap OK\n");
