@@ -17,6 +17,7 @@
 #include "scenario.hpp"
 #include "navfield.hpp"
 #include "viz_editor.hpp"
+#include "viz_icon.hpp"
 #include "viz_maps.hpp"
 #ifdef _OPENMP
 #include <omp.h>
@@ -29,40 +30,6 @@ static Color color_for_goal(float x, float y, float gx, float gy)
     float ang = std::atan2(gy - y, gx - x);
     float hue = (ang + 3.14159265f) * (180.f / 3.14159265f);
     return ColorFromHSV(hue, 0.75f, 0.95f);
-}
-
-// Ikona prozora (naslovna traka + taskbar), crta se u kodu da ne treba fajl:
-// tamni krug, nekoliko agenata (cijan) s tragom koji idu prema cilju (crvena meta).
-static void set_app_icon()
-{
-    constexpr int S = 64;
-    Image img = GenImageColor(S, S, BLANK);
-    const Color bg     = {24, 28, 44, 255};
-    const Color rim    = {70, 110, 200, 255};
-    const Color agent  = {80, 220, 235, 255};
-    const Color trail  = {80, 220, 235, 110};
-    const Color target = {235, 70, 70, 255};
-
-    ImageDrawCircle(&img, S / 2, S / 2, 31, rim);
-    ImageDrawCircle(&img, S / 2, S / 2, 28, bg);
-
-    // meta (cilj)
-    ImageDrawCircle(&img, 45, 32, 10, target);
-    ImageDrawCircle(&img, 45, 32, 7, bg);
-    ImageDrawCircle(&img, 45, 32, 4, target);
-
-    // agenti s tragovima, konvergiraju prema meti
-    struct A { int x, y, dx, dy; };
-    const A agents[] = {{24, 21, -4, -2}, {19, 32, -4, 0}, {24, 43, -4, 2}};
-    for (const A& a : agents)
-    {
-        ImageDrawCircle(&img, a.x + 2 * a.dx, a.y + 2 * a.dy, 2, trail);
-        ImageDrawCircle(&img, a.x + a.dx, a.y + a.dy, 2, trail);
-        ImageDrawCircle(&img, a.x, a.y, 4, agent);
-    }
-
-    SetWindowIcon(img);
-    UnloadImage(img);
 }
 
 // ime mape bez putanje i ekstenzije, npr. "maps/raskrsnica.txt" -> "raskrsnica"

@@ -101,8 +101,12 @@ if(CROWD_VIZ)
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(raylib)
 
-  add_executable(crowd_viz src/viz_main.cpp src/viz_editor.cpp src/viz_maps.cpp)
+  add_executable(crowd_viz src/viz_main.cpp src/viz_editor.cpp src/viz_maps.cpp src/viz_icon.cpp)
   target_link_libraries(crowd_viz PRIVATE crowd raylib)
+
+  # 3D prikaz iste simulacije (prototip)
+  add_executable(crowd_viz3d src/viz3d_main.cpp src/viz_icon.cpp)
+  target_link_libraries(crowd_viz3d PRIVATE crowd raylib)
 endif()
 
 target_compile_options(crowd PRIVATE -g)
