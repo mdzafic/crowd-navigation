@@ -98,6 +98,36 @@ Manji N (ukupno, 1 → 4 → 8 niti): N = 1000: 0.838 → 0.538 → 0.582 ms; N 
 
 **Zaključak:** hipoteza djelimično potvrđena. Neravnoteža sa `static` postoji (ORCA ~1.15) i `dynamic` je skoro potpuno uklanja, ali je dobit u vremenu 3–7%, jer neravnoteža čini mali dio gubitka. Kao podrazumijevani raspored usvojen je **`dynamic,64`** (dobar i sa 4 i sa 8 niti, neravnoteža ≤ 1.03, bez rizika prevelikog chunka).
 
+### EXP-008 | 2026-12-14 | Dopuna: `dynamic` sa chunkom manjim od 16 (i5-8350U)
+
+**Pitanje:** u originalnoj matrici najmanji chunk je bio 16. Da li još manji komadi (1, 2, 4, 8) dodatno smanjuju neravnotežu i vrijeme, ili trošak dodjele komada prevlada?
+
+**Parametri:** isti protokol kao original: `antipodal_disk`, N = 20000, k = 10, zagrijavanje 20, mjerenje 21..120, 15 ponavljanja, medijan; 4 i 8 niti; i5-8350U, Visoka performansa + punjač. Oznaka `EXP-008-chunk`. `dynamic,16` i `dynamic,64` su ponovo izmjereni u istom prolazu kao referenca.
+
+**Rezultati (ms/korak, medijan; neravnoteža = max/prosjek):**
+
+| Niti | Raspored | ukupno | top-k | ORCA | neur. top-k | neur. ORCA |
+|---:|---|---:|---:|---:|---:|---:|
+| 4 | dynamic,1 | 21.27 | 12.00 | 9.05 | 1.002 | 1.002 |
+| 4 | dynamic,2 | 12.19 | 7.54 | 4.41 | 1.002 | 1.004 |
+| 4 | dynamic,4 | 10.25 | 5.85 | 4.00 | 1.004 | 1.006 |
+| 4 | dynamic,8 | 8.65 | 4.93 | 3.45 | 1.005 | 1.007 |
+| 4 | dynamic,16 | 7.86 | 4.54 | 2.96 | 1.005 | 1.007 |
+| 4 | **dynamic,64** | **6.61** | 4.14 | 2.28 | 1.006 | 1.008 |
+| 8 | dynamic,1 | 23.51 | 11.53 | 11.69 | 1.004 | 1.003 |
+| 8 | dynamic,2 | 11.83 | 6.02 | 5.33 | 1.008 | 1.008 |
+| 8 | dynamic,4 | 7.56 | 4.02 | 3.24 | 1.014 | 1.013 |
+| 8 | dynamic,8 | 7.07 | 3.77 | 2.96 | 1.029 | 1.032 |
+| 8 | dynamic,16 | 6.29 | 3.44 | 2.57 | 1.041 | 1.040 |
+| 8 | **dynamic,64** | **5.93** | 3.38 | 2.29 | 1.038 | 1.036 |
+
+**Zapažanja:**
+- **Manji chunk je monotono sporiji.** `dynamic,1` je 3.2x (4 niti) i 4.0x (8 niti) sporiji od `dynamic,64`. Sa 4 niti je čak sporiji od serijskog koda (~15 ms u EXP-007). Razlike su višestruko veće od šuma između ponavljanja, pa je trend pouzdan.
+- **Neravnoteža pada, ali to više ništa ne donosi:** sa chunkom 1–2 je ~1.002–1.008, a sa 64 je već ≤ 1.04. Gornja granica dobiti od savršenog balansa je zato ~1–3% ORCA-e, a trošak sitnih komada je višestruko veći.
+- **Mogući uzroci troška**: (1) svaka dodjela komada u libgomp je atomsko uzimanje sa zajedničkog brojača. Sa chunkom 1 to je 20000 uzimanja po petlji, dvije petlje po koraku, a sve niti se bore za istu keš liniju. (2) **False sharing na izlaznim nizovima:** agent piše `next_.x/y/vx/vy[i]` i `neighbor_counts_[i]`, pa susjedni indeksi dodijeljeni različitim nitima dijele keš liniju. Komad manji od jedne keš linije elemenata (8–16) to garantuje, što se slaže s naglim skokom ispod chunka 8. (3) Gubi se prostorna lokalnost čitanja (susjedni agenti imaju slične susjede u mreži).
+
+**Zaključak:** chunk manji od 16 ne pomaže. Neravnoteža je sa `dynamic,64` već praktično uklonjena, a sitni komadi dodaju trošak dodjele i (vjerovatno) false sharing, koji brzo nadmaše svaku dobit (do 4x sporije). Potvrđen je izbor **`dynamic,64`** kao podrazumijevanog rasporeda; razuman donji prag chunka je ~16–64.
+
 ### EXP-008 | 2026-12-07 | Ponovljena matrica na Ryzen 5 5625U
 
 **Okruženje:** AMD Ryzen 5 5625U with Radeon Graphics, 6 fizičkih jezgara / 12 logičkih niti; GCC 16.2.0, GNU OpenMP 5.2, Release, `-O3 -march=native`, `CROWD_REQUIRE_OPENMP=ON`, bez `CROWD_DIAG`. Zahtijevani brojevi niti: 1, 2, 3, 4, 6, 8, 12; stvarni broj u svim redovima CSV-a jednak je traženom. Postavljeno je `OMP_PROC_BIND=close`, `OMP_PLACES=cores`, a `OMP_NUM_THREADS` je postavljan za svaku konfiguraciju. Libgomp na ovom Windows okruženju ispisuje `Affinity not supported on this configuration`; zato vezivanje niti za jezgra nije potvrđeno i ne treba pretpostaviti da je primijenjeno.
