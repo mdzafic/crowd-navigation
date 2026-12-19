@@ -69,7 +69,7 @@ namespace crowd
         n = std::min(n, free_cells.size());
 
         std::mt19937_64 rng(seed);
-        auto shuffle = [&](std::vector<int>& v) {   // ruèni Fisher-Yates: isti rezultat na svim kompajlerima
+        auto shuffle = [&](std::vector<int>& v) {   
             for (std::size_t i = v.size(); i > 1; --i)
                 std::swap(v[i - 1], v[rng() % i]);
         };
@@ -128,7 +128,7 @@ namespace crowd
                         if (!m->wall[i] && !too_close(*m, i, p) && px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1)
                             v.push_back(i);
                     }
-                for (std::size_t i = v.size(); i > 1; --i)   // Fisher-Yates kao u make_map_scenario
+                for (std::size_t i = v.size(); i > 1; --i)   
                     std::swap(v[i - 1], v[rng() % i]);
                 return v;
             };
