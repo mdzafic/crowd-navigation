@@ -11,7 +11,7 @@ namespace crowd
     inline constexpr int NB_DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
 
     // Koordinate: x udesno, y PREMA DOLJE (red 0 u fajlu je gore).
-    // Æelija (cx, cy) zauzima [cx*cell, (cx+1)*cell] x [cy*cell, (cy+1)*cell].
+    // celija (cx, cy) zauzima [cx*cell, (cx+1)*cell] x [cy*cell, (cy+1)*cell].
     //
     // Segment a->b: slobodan prostor je uvijek na strani gdje je
     // det(b - a, p - a) > 0 (isti det kao u orca.cpp).
@@ -29,18 +29,10 @@ namespace crowd
         std::vector<std::uint8_t> goal;     // w*h, 1 = G
         std::vector<Segment> segments;      // granice zidova
 
-        // Tacni zidovi (mapa iz poligona, vidi rasterize): slobodan prostor je
-        // unija free_polys minus unija obstacle_polys, segments su tacne ivice
-        // tog prostora, a blocked() racuna geometrijski. Mreza celija (wall)
-        // tada sluzi samo navigacijskim poljima i rasporedu agenata.
         bool exact = false;
         std::vector<std::vector<Vec2>> free_polys, obstacle_polys;
         bool freeAt(float x, float y) const noexcept;   // tacka u slobodnom prostoru
 
-        // Samo za exact mapu: bit k u cross[celija] = potez od centra celije do
-        // centra susjeda k (smjerovi NB_DX/NB_DY) presijeca tacni zid. Prepreka
-        // tanja od celije (npr. ostar vrh) ne zauzme nijedan centar celije, pa
-        // bi bez ovoga navigacijsko polje vodilo agente kroz nju.
         std::vector<std::uint8_t> cross;
         bool crossesWall(int cx, int cy, int k) const noexcept
         {
@@ -48,13 +40,13 @@ namespace crowd
         }
 
         bool isWall(int cx, int cy) const noexcept;     // izvan mape = zid
-        bool blocked(float x, float y) const noexcept;  // koordinate -> æelija
-        bool blocked(float x, float y, float r) const noexcept;  // krug radijusa r sijeèe zid
+        bool blocked(float x, float y) const noexcept;  // koordinate -> celija
+        bool blocked(float x, float y, float r) const noexcept;  // krug radijusa r sijece zid
 
         float widthWorld()  const noexcept { return static_cast<float>(w) * cell; }
         float heightWorld() const noexcept { return static_cast<float>(h) * cell; }
 
-        // Vraæa false i popunjava err ako je mapa neispravna.
+        // Vraca false i popunjava err ako je mapa neispravna.
         static bool parse(const std::string& text, Map& out, std::string& err,
                           float cell = 1.0f);
         // Fajl sa ekstenzijom .poly se cita kao PolyMap i rasterizuje
@@ -106,9 +98,6 @@ namespace crowd
     // Mapa iz rasterize ima exact = true: zidovi u simulaciji su tacne linije
     // poligona, a celije sluze samo za navigacijska polja.
     bool rasterize(const PolyMap& pm, Map& out, std::string& err);
-
-    // Triangulacija jednostavnog poligona (ear clipping), za iscrtavanje.
-    // Vraca listu trouglova (po 3 tacke); za samopresijecajuci poligon moze
-    // vratiti samo dio trouglova.
+    
     std::vector<Vec2> triangulate(const std::vector<Vec2>& poly);
 }

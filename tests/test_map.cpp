@@ -17,7 +17,7 @@ static Map mustParse(const std::string& text)
 
 int main()
 {
-    // soba 3x3 slobodnih æelija u zidu
+    // soba 3x3 slobodnih celija u zidu
     const Map room = mustParse(
         "#####\n"
         "#S..#\n"
@@ -34,7 +34,7 @@ int main()
     CHECK(room.blocked(-0.1f, 2.0f));                       // izvan mape
     CHECK(room.segments.size() == 12);                      // 4 strane x 3 ivice
 
-    // orijentacija: taèka malo pomaknuta od sredine segmenta u smjeru
+    // orijentacija: tacka malo pomaknuta od sredine segmenta u smjeru
     // slobodne strane mora biti slobodna, a u suprotnom smjeru zid
     for (const Segment& s : room.segments)
     {
@@ -49,7 +49,7 @@ int main()
 
     // neispravne mape
     Map m; std::string err;
-    CHECK(!Map::parse("###\n##\n", m, err));                // nejednake dužine
+    CHECK(!Map::parse("###\n##\n", m, err));                // nejednake duzine
     CHECK(!Map::parse("#S#\n#X#\n#G#\n", m, err));          // nepoznat znak
     CHECK(!Map::parse("###\n#.#\n###\n", m, err));          // nema S i G
     CHECK(!Map::parse("", m, err));

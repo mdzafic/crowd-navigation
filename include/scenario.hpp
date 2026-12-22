@@ -26,8 +26,8 @@ namespace crowd
                                  float spacing = 1.2f,
                                  std::uint64_t seed = 42);
 
-                                 // Startovi i ciljevi na razlièitim slobodnim æelijama mape.
-    // n == 1: koristi prvu S i prvu G æeliju (test ugla).
+     // Startovi i ciljevi na razlicitim slobodnim celijama mape.
+    // n == 1: koristi prvu S i prvu G celiju (test ugla).
     Scenario make_map_scenario(const Map& m, std::size_t n, const Params& p,
                                std::uint64_t seed = 42);
 
